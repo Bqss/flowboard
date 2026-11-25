@@ -3,7 +3,9 @@ import {
   db,
   chatConversations,
   chatParticipants,
+  taskBoards,
   users,
+  workflows,
   workspaceInvites,
   workspaceMemberGroupMembers,
   workspaceMemberGroups,
@@ -613,10 +615,90 @@ export const deleteWorkspaceMemberGroup = async (workspaceId: string, groupId: s
       .set({ groupId: null, archivedAt: new Date(), updatedAt: new Date() })
       .where(eq(chatConversations.groupId, groupId));
     await tx
+      .update(taskBoards)
+      .set({
+        workspaceMemberGroupIds: sql`array_remove(${taskBoards.workspaceMemberGroupIds}, ${groupId})`,
+        updatedAt: new Date()
+      })
+      .where(
+        and(
+          eq(taskBoards.workspaceId, workspaceId),
+          sql`${groupId} = ANY(${taskBoards.workspaceMemberGroupIds})`
+        )
+      );
+    await tx
+      .update(workflows)
+      .set({
+        workspaceMemberGroupIds: sql`array_remove(${workflows.workspaceMemberGroupIds}, ${groupId})`,
+        updatedAt: new Date()
+      })
+      .where(
+        and(
+          eq(workflows.workspaceId, workspaceId),
+          sql`${groupId} = ANY(${workflows.workspaceMemberGroupIds})`
+        )
+      );
+    await tx
       .delete(workspaceMemberGroups)
       .where(and(eq(workspaceMemberGroups.id, groupId), eq(workspaceMemberGroups.workspaceId, workspaceId)));
   });
   return true;
+};
+
+/**
+ * Filters group IDs to those that currently exist in the workspace and keeps
+ * `workspaceMemberGroupId` and `workspaceMemberGroupIds` in sync so stale
+ * deleted-group references never violate foreign keys.
+ */
+export const sanitizeWorkspaceGroupSelection = async (
+  workspaceId: string,
+  input: {
+    workspaceMemberGroupId?: string | null;
+    workspaceMemberGroupIds?: string[];
+  }
+): Promise<{
+  workspaceMemberGroupId: string | null | undefined;
+  workspaceMemberGroupIds: string[] | undefined;
+}> => {
+  const candidates = new Set<string>();
+  if (input.workspaceMemberGroupId) candidates.add(input.workspaceMemberGroupId);
+  for (const id of input.workspaceMemberGroupIds ?? []) {
+    if (id) candidates.add(id);
+  }
+
+  let validIds = new Set<string>();
+  if (candidates.size > 0) {
+    const rows = await db
+      .select({ id: workspaceMemberGroups.id })
+      .from(workspaceMemberGroups)
+      .where(
+        and(
+          eq(workspaceMemberGroups.workspaceId, workspaceId),
+          inArray(workspaceMemberGroups.id, [...candidates])
+        )
+      );
+    validIds = new Set(rows.map((r) => r.id));
+  }
+
+  let workspaceMemberGroupIds =
+    input.workspaceMemberGroupIds !== undefined
+      ? [...new Set(input.workspaceMemberGroupIds.filter((id) => validIds.has(id)))]
+      : undefined;
+
+  let workspaceMemberGroupId =
+    input.workspaceMemberGroupId !== undefined
+      ? input.workspaceMemberGroupId && validIds.has(input.workspaceMemberGroupId)
+        ? input.workspaceMemberGroupId
+        : null
+      : undefined;
+
+  if (workspaceMemberGroupIds !== undefined && workspaceMemberGroupId === undefined) {
+    workspaceMemberGroupId = workspaceMemberGroupIds[0] ?? null;
+  } else if (workspaceMemberGroupId !== undefined && workspaceMemberGroupIds === undefined) {
+    workspaceMemberGroupIds = workspaceMemberGroupId ? [workspaceMemberGroupId] : [];
+  }
+
+  return { workspaceMemberGroupId, workspaceMemberGroupIds };
 };
 export const createScopedChatConversation = async (input: {
   workspaceId: string;

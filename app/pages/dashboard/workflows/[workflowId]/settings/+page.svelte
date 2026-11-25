@@ -162,19 +162,20 @@
         reminderBeforeUnit = (found.reminderBeforeUnit as any) || 'hours';
         repeatRule = (found.repeatRule as any) || 'none';
         closureBy = (found.closureBy as any) || 'initiator';
+        members = membersRes.members ?? [];
+        groups = groupsRes.groups ?? [];
+        const validGroupIds = new Set(groups.map((g) => g.id));
         const initialGroupIds = (found.workspaceMemberGroupIds && found.workspaceMemberGroupIds.length > 0)
-          ? [...found.workspaceMemberGroupIds]
+          ? found.workspaceMemberGroupIds
           : (found.workspaceMemberGroupId ? [found.workspaceMemberGroupId] : []);
-        workflowGroupIds = initialGroupIds;
+        workflowGroupIds = initialGroupIds.filter((id) => validGroupIds.has(id));
         workflowAllowedUserIds = found.allowedUserIds ? [...found.allowedUserIds] : [];
-        workflowGroupId = found.workspaceMemberGroupId ?? '';
+        workflowGroupId = workflowGroupIds[0] ?? '';
       } else {
         toast.error('Aliran kerja tidak dijumpai atau anda tidak mempunyai akses.');
         await goto('/dashboard/workflows');
         return;
       }
-      members = membersRes.members ?? [];
-      groups = groupsRes.groups ?? [];
       await loadSheetsConnections();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Gagal memuat tetapan aliran kerja');

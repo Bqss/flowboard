@@ -88,12 +88,13 @@
     editingBoard = board;
     editBoardName = board.name;
     editBoardDescription = board.description ?? '';
+    const validGroupIds = new Set(groups.map((g) => g.id));
     const initialGroupIds = (board.workspaceMemberGroupIds && board.workspaceMemberGroupIds.length > 0)
-      ? [...board.workspaceMemberGroupIds]
+      ? board.workspaceMemberGroupIds
       : (board.workspaceMemberGroupId ? [board.workspaceMemberGroupId] : []);
-    editBoardGroupIds = initialGroupIds;
+    editBoardGroupIds = initialGroupIds.filter((id) => validGroupIds.has(id));
     editBoardAllowedUserIds = board.allowedUserIds ? [...board.allowedUserIds] : [];
-    editBoardGroupId = board.workspaceMemberGroupId ?? '';
+    editBoardGroupId = editBoardGroupIds[0] ?? '';
     editBoardLabels = (board.labels && board.labels.length > 0)
       ? [...board.labels]
       : (board.label ? [board.label] : []);

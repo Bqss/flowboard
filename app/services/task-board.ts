@@ -20,7 +20,7 @@ import {
 } from '@db';
 import { createNotification } from '@services/notification';
 import { resolveTaskCommentNotificationRecipients } from './notification-targets';
-import { createScopedChatConversation } from './workspace';
+import { createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
 
 export class TaskBoardError extends Error {
   constructor(
@@ -380,13 +380,10 @@ export const createBoard = async (
     allowedUserIds?: string[];
   }
 ) => {
-  let workspaceMemberGroupIds = input.workspaceMemberGroupIds;
-  let workspaceMemberGroupId = input.workspaceMemberGroupId;
-  if (workspaceMemberGroupIds !== undefined && workspaceMemberGroupId === undefined) {
-    workspaceMemberGroupId = workspaceMemberGroupIds[0] ?? null;
-  } else if (workspaceMemberGroupId !== undefined && workspaceMemberGroupIds === undefined) {
-    workspaceMemberGroupIds = workspaceMemberGroupId ? [workspaceMemberGroupId] : [];
-  }
+  const { workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+    workspaceId,
+    input
+  );
   const allowedUserIds = input.allowedUserIds ?? [];
   const labels =
     input.labels !== undefined
@@ -412,7 +409,7 @@ export const createBoard = async (
     createdById: input.ownerId,
     contextType: 'taskboard',
     contextId: board.id,
-    groupId: input.workspaceMemberGroupId,
+    groupId: workspaceMemberGroupId,
     name: board.name
   });
 
@@ -450,12 +447,19 @@ export const updateBoard = async (
     allowedUserIds?: string[];
   }
 ) => {
-  let workspaceMemberGroupIds = input.workspaceMemberGroupIds;
-  let workspaceMemberGroupId = input.workspaceMemberGroupId;
-  if (workspaceMemberGroupIds !== undefined && workspaceMemberGroupId === undefined) {
-    workspaceMemberGroupId = workspaceMemberGroupIds[0] ?? null;
-  } else if (workspaceMemberGroupId !== undefined && workspaceMemberGroupIds === undefined) {
-    workspaceMemberGroupIds = workspaceMemberGroupId ? [workspaceMemberGroupId] : [];
+  let workspaceMemberGroupId: string | null | undefined;
+  let workspaceMemberGroupIds: string[] | undefined;
+  if (input.workspaceMemberGroupId !== undefined || input.workspaceMemberGroupIds !== undefined) {
+    const [existing] = await db
+      .select({ workspaceId: taskBoards.workspaceId })
+      .from(taskBoards)
+      .where(eq(taskBoards.id, boardId))
+      .limit(1);
+    if (!existing) return null;
+    ({ workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+      existing.workspaceId,
+      input
+    ));
   }
 
   const [board] = await db
@@ -476,12 +480,12 @@ export const updateBoard = async (
     .where(eq(taskBoards.id, boardId))
     .returning();
 
-  if (board && (input.name !== undefined || input.workspaceMemberGroupId !== undefined)) {
+  if (board && (input.name !== undefined || workspaceMemberGroupId !== undefined)) {
     await db
       .update(chatConversations)
       .set({
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-        ...(input.workspaceMemberGroupId !== undefined ? { groupId: input.workspaceMemberGroupId } : {}),
+        ...(workspaceMemberGroupId !== undefined ? { groupId: workspaceMemberGroupId } : {}),
         updatedAt: new Date()
       })
       .where(and(eq(chatConversations.contextType, 'taskboard'), eq(chatConversations.contextId, boardId)));

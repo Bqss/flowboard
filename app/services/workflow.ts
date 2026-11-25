@@ -15,7 +15,7 @@ import {
   workspaceMemberGroups,
   type Workflow
 } from '@db';
-import { createScopedChatConversation } from './workspace';
+import { createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
 import { findOrCreateCustomer, normalizeWa } from './customer';
 import { parseCustomerCsv, type ColumnMapping } from '../lib/csv';
 import { createNotification, hasRecentNotification, resolveNotifyTarget } from './notification';
@@ -195,13 +195,10 @@ export const createWorkflow = async (
     closureBy?: 'initiator' | 'assignee';
   }
 ) => {
-  let workspaceMemberGroupIds = input.workspaceMemberGroupIds;
-  let workspaceMemberGroupId = input.workspaceMemberGroupId;
-  if (workspaceMemberGroupIds !== undefined && workspaceMemberGroupId === undefined) {
-    workspaceMemberGroupId = workspaceMemberGroupIds[0] ?? null;
-  } else if (workspaceMemberGroupId !== undefined && workspaceMemberGroupIds === undefined) {
-    workspaceMemberGroupIds = workspaceMemberGroupId ? [workspaceMemberGroupId] : [];
-  }
+  const { workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+    workspaceId,
+    input
+  );
   const allowedUserIds = input.allowedUserIds ?? [];
 
   const defaultAssigneeIds =
@@ -251,7 +248,7 @@ export const createWorkflow = async (
     createdById: input.ownerId,
     contextType: 'workflow',
     contextId: workflow.id,
-    groupId: input.workspaceMemberGroupId,
+    groupId: workspaceMemberGroupId,
     name: workflow.name
   });
   const createdStages = await db
@@ -406,12 +403,19 @@ export const updateWorkflow = async (
     closureBy?: 'initiator' | 'assignee';
   }
 ) => {
-  let workspaceMemberGroupIds = input.workspaceMemberGroupIds;
-  let workspaceMemberGroupId = input.workspaceMemberGroupId;
-  if (workspaceMemberGroupIds !== undefined && workspaceMemberGroupId === undefined) {
-    workspaceMemberGroupId = workspaceMemberGroupIds[0] ?? null;
-  } else if (workspaceMemberGroupId !== undefined && workspaceMemberGroupIds === undefined) {
-    workspaceMemberGroupIds = workspaceMemberGroupId ? [workspaceMemberGroupId] : [];
+  let workspaceMemberGroupId: string | null | undefined;
+  let workspaceMemberGroupIds: string[] | undefined;
+  if (input.workspaceMemberGroupId !== undefined || input.workspaceMemberGroupIds !== undefined) {
+    const [existing] = await db
+      .select({ workspaceId: workflows.workspaceId })
+      .from(workflows)
+      .where(eq(workflows.id, workflowId))
+      .limit(1);
+    if (!existing) return null;
+    ({ workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+      existing.workspaceId,
+      input
+    ));
   }
 
   let defaultAssigneeIds = input.defaultAssigneeIds;
@@ -451,12 +455,12 @@ export const updateWorkflow = async (
     .where(eq(workflows.id, workflowId))
     .returning();
 
-  if (workflow && (input.name !== undefined || input.workspaceMemberGroupId !== undefined)) {
+  if (workflow && (input.name !== undefined || workspaceMemberGroupId !== undefined)) {
     await db
       .update(chatConversations)
       .set({
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-        ...(input.workspaceMemberGroupId !== undefined ? { groupId: input.workspaceMemberGroupId } : {}),
+        ...(workspaceMemberGroupId !== undefined ? { groupId: workspaceMemberGroupId } : {}),
         updatedAt: new Date()
       })
       .where(and(eq(chatConversations.contextType, 'workflow'), eq(chatConversations.contextId, workflowId)));
