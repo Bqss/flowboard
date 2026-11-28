@@ -28,7 +28,7 @@ export const createChatRoutes = () => {
     .onBeforeHandle({ as: 'scoped' }, async (ctx) => {
       const scoped = ctx as unknown as {
         workspace: typeof workspaces.$inferSelect | null;
-        membership: { role: 'owner' | 'member' } | null;
+        membership: { role: 'owner' | 'admin' | 'member' } | null;
         user: { id: string } | null;
         params: { workspaceId?: string; conversationId?: string };
         set: typeof ctx.set;

@@ -63,12 +63,12 @@ export const getWorkflowInWorkspace = async (workspaceId: string, workflowId: st
 };
 
 export const canManageWorkflow = (
-  membershipRole: 'owner' | 'member',
+  membershipRole: 'owner' | 'admin' | 'member',
   userId: string,
   workflow: Pick<Workflow, 'ownerId'>
 ) => membershipRole === 'owner' || workflow.ownerId === userId;
 
-export type WorkflowActor = { userId: string; role: 'owner' | 'member' };
+export type WorkflowActor = { userId: string; role: 'owner' | 'admin' | 'member' };
 
 export const isWorkflowViewer = async (
   workflow: Pick<Workflow, 'ownerId'> & {

@@ -8,6 +8,7 @@ import {
   WorkspaceMemberParam,
   WorkspaceMemberGroupParam,
   UpdateWorkspaceSchema,
+  UpdateMemberRoleSchema,
   CreateInviteSchema,
   CreateWorkspaceSchema,
   AcceptInviteSchema,
@@ -74,6 +75,10 @@ export const createWorkspacesRoutes = () => {
         .delete('/groups/:groupId', workspaces.deleteGroup, { params: WorkspaceMemberGroupParam })
         .delete('/member-groups/:groupId', workspaces.deleteGroup, { params: WorkspaceMemberGroupParam })
         .delete('/members/:userId', workspaces.removeMember, { params: WorkspaceMemberParam })
+        .patch('/members/:userId/role', workspaces.updateMemberRole, {
+          params: WorkspaceMemberParam,
+          body: UpdateMemberRoleSchema
+        })
         .get('/invites', workspaces.invites, { params: WorkspaceIdParam })
         .post('/invites', workspaces.createInvite, {
           params: WorkspaceIdParam,

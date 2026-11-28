@@ -142,12 +142,12 @@ export const getBoardInWorkspace = async (workspaceId: string, boardId: string) 
 };
 
 export const canManageBoard = (
-  membershipRole: 'owner' | 'member',
+  membershipRole: 'owner' | 'admin' | 'member',
   userId: string,
   board: Pick<TaskBoard, 'ownerId'>
 ) => membershipRole === 'owner' || board.ownerId === userId;
 
-export type TaskBoardActor = { userId: string; role: 'owner' | 'member' };
+export type TaskBoardActor = { userId: string; role: 'owner' | 'admin' | 'member' };
 
 export const isBoardViewer = async (
   board: Pick<TaskBoard, 'ownerId'> & {
@@ -993,7 +993,7 @@ export const completeTask = async (
 export const deleteTask = async (
   boardId: string,
   taskId: string,
-  actor: { userId: string; role: 'owner' | 'member' }
+  actor: { userId: string; role: 'owner' | 'admin' | 'member' }
 ) => {
   const [board] = await db.select().from(taskBoards).where(eq(taskBoards.id, boardId)).limit(1);
   if (!board) throw new TaskBoardError('Board not found.', 'not_found');

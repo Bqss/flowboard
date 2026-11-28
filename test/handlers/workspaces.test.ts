@@ -71,7 +71,9 @@ mock.module('@services/workspace', () => ({
   listWorkspacesForUser: () => Promise.resolve([]),
   removeWorkspaceMember: () => Promise.resolve(),
   setActiveWorkspace: () => Promise.resolve(),
-  updateWorkspace: () => Promise.resolve({})
+  updateWorkspace: () => Promise.resolve({}),
+  canManageWorkspaceMembers: (role: string) => role === 'owner' || role === 'admin',
+  updateWorkspaceMemberRole: () => Promise.resolve(null)
 }));
 mock.module('@config/env', () => ({
   env: {
@@ -233,7 +235,7 @@ test('createInvite returns 403 for non-owner membership', async () => {
   } as never);
 
   expect(baseCtx.set.status).toBe(403);
-  expect(res).toEqual({ error: 'Owner access required' });
+  expect(res).toEqual({ error: 'Owner or admin access required' });
   expect(sendEmailMock).not.toHaveBeenCalled();
   expect(createWorkspaceInviteMock).not.toHaveBeenCalled();
 });
@@ -290,4 +292,27 @@ test('createInvite still returns the invite when sendEmail rejects (fire-and-for
   expect(res).toMatchObject({
     invite: { token: 'tok-abc-123' }
   });
+});
+
+test('createInvite allows admin membership to invite a member', async () => {
+  baseCtx.set.status = undefined;
+  createWorkspaceInviteMock.mockClear();
+
+  const res = await createInvite({
+    ...baseCtx,
+    user: memberUser,
+    workspace,
+    membership: { role: 'admin' },
+    body: { email: 'admin-invited@example.com' }
+  } as never);
+
+  expect(baseCtx.set.status).toBeUndefined();
+  expect(createWorkspaceInviteMock).toHaveBeenCalledTimes(1);
+  expect(createWorkspaceInviteMock.mock.calls[0][0]).toMatchObject({
+    workspaceId: 'ws-1',
+    email: 'admin-invited@example.com',
+    role: 'member',
+    invitedById: 'user-member'
+  });
+  expect(res).toMatchObject({ invite: { email: 'admin-invited@example.com', role: 'member' } });
 });

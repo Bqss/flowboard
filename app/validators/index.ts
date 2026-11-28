@@ -166,6 +166,10 @@ export const CreateInviteSchema = t.Object({
   role: t.Optional(t.Union([t.Literal('member')]))
 });
 
+export const UpdateMemberRoleSchema = t.Object({
+  role: t.Union([t.Literal('admin'), t.Literal('member')])
+});
+
 export const AcceptInviteSchema = t.Object({
   token: t.String({ minLength: 1 })
 });

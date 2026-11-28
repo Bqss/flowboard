@@ -237,6 +237,22 @@ export const removeWorkspaceMember = async (workspaceId: string, userId: string)
   return deleted.length > 0;
 };
 
+export const canManageWorkspaceMembers = (role: WorkspaceRole) => role === 'owner' || role === 'admin';
+
+export const updateWorkspaceMemberRole = async (
+  workspaceId: string,
+  userId: string,
+  role: Exclude<WorkspaceRole, 'owner'>
+) => {
+  const [updated] = await db
+    .update(workspaceMembers)
+    .set({ role })
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+    .returning({ id: workspaceMembers.id, role: workspaceMembers.role });
+
+  return updated ?? null;
+};
+
 export const countWorkspaceOwners = async (workspaceId: string) => {
   const rows = await db
     .select({ id: workspaceMembers.id })

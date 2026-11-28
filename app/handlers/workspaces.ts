@@ -3,6 +3,7 @@ import { env } from '@config/env';
 import { sendEmail } from '@services/email';
 import {
   acceptWorkspaceInvite,
+  canManageWorkspaceMembers,
   countWorkspaceOwners,
   createWorkspaceForUser,
   createWorkspaceInvite,
@@ -22,13 +23,15 @@ import {
   removeWorkspaceMember,
   setActiveWorkspace,
   updateWorkspace,
-  updateWorkspaceMemberGroup
+  updateWorkspaceMemberGroup,
+  updateWorkspaceMemberRole
 } from '@services/workspace';
 
 type WorkspaceIdParams = { workspaceId: string };
 type MemberParams = WorkspaceIdParams & { userId: string };
 type InviteParams = WorkspaceIdParams & { inviteId: string };
 type InviteBody = { email: string; role?: 'member' };
+type UpdateMemberRoleBody = { role: 'admin' | 'member' };
 type AcceptInviteBody = { token: string };
 type GroupParams = WorkspaceIdParams & { groupId: string };
 type CreateGroupBody = { name: string; memberIds: string[] };
@@ -216,9 +219,9 @@ export async function invites({ workspace, membership, set }: Ctx<unknown, Works
     return { error: 'Forbidden' };
   }
 
-  if (membership.role !== 'owner') {
+  if (!canManageWorkspaceMembers(membership.role)) {
     set.status = 403;
-    return { error: 'Owner access required' };
+    return { error: 'Owner or admin access required' };
   }
 
   const pending = await listPendingInvites(workspace.id);
@@ -237,9 +240,9 @@ export async function createInvite({
     return { error: 'Forbidden' };
   }
 
-  if (membership.role !== 'owner') {
+  if (!canManageWorkspaceMembers(membership.role)) {
     set.status = 403;
-    return { error: 'Owner access required' };
+    return { error: 'Owner or admin access required' };
   }
 
   const role = body.role ?? 'member';
@@ -299,9 +302,9 @@ export async function deleteInviteHandler({
     return { error: 'Forbidden' };
   }
 
-  if (membership.role !== 'owner') {
+  if (!canManageWorkspaceMembers(membership.role)) {
     set.status = 403;
-    return { error: 'Owner access required' };
+    return { error: 'Owner or admin access required' };
   }
 
   const deleted = await deleteInvite(workspace.id, params.inviteId);
@@ -325,9 +328,9 @@ export async function resendInviteHandler({
     return { error: 'Forbidden' };
   }
 
-  if (membership.role !== 'owner') {
+  if (!canManageWorkspaceMembers(membership.role)) {
     set.status = 403;
-    return { error: 'Owner access required' };
+    return { error: 'Owner or admin access required' };
   }
 
   const row = await getInviteById(workspace.id, params.inviteId);
@@ -388,9 +391,9 @@ export async function removeMember({
     return { error: 'Forbidden' };
   }
 
-  if (membership.role !== 'owner') {
+  if (!canManageWorkspaceMembers(membership.role)) {
     set.status = 403;
-    return { error: 'Owner access required' };
+    return { error: 'Owner or admin access required' };
   }
 
   if (params.userId === user.id) {
@@ -404,6 +407,11 @@ export async function removeMember({
     return { error: 'Member not found' };
   }
 
+  if (membership.role === 'admin' && target.role !== 'member') {
+    set.status = 403;
+    return { error: 'Admins can only remove members' };
+  }
+
   if (target.role === 'owner') {
     const owners = await countWorkspaceOwners(workspace.id);
     if (owners <= 1) {
@@ -414,6 +422,44 @@ export async function removeMember({
 
   await removeWorkspaceMember(workspace.id, params.userId);
   return { ok: true };
+}
+
+export async function updateMemberRole({
+  user,
+  workspace,
+  membership,
+  params,
+  body,
+  set
+}: Ctx<UpdateMemberRoleBody, MemberParams>) {
+  if (!user || !workspace || !membership) {
+    set.status = 403;
+    return { error: 'Forbidden' };
+  }
+
+  if (membership.role !== 'owner') {
+    set.status = 403;
+    return { error: 'Owner access required' };
+  }
+
+  if (params.userId === user.id) {
+    set.status = 400;
+    return { error: 'Cannot change your own role' };
+  }
+
+  const target = await getMembership(workspace.id, params.userId);
+  if (!target) {
+    set.status = 404;
+    return { error: 'Member not found' };
+  }
+
+  if (target.role === 'owner') {
+    set.status = 400;
+    return { error: 'Owner role cannot be changed' };
+  }
+
+  const member = await updateWorkspaceMemberRole(workspace.id, params.userId, body.role);
+  return { member };
 }
 
 export async function showInvite({ params, set }: Ctx<unknown, TokenParams>) {
