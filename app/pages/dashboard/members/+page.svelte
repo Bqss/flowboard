@@ -16,7 +16,9 @@
     Breadcrumb,
     Tabs,
     MultiSelectCombobox,
-    type MultiSelectOption
+    DropdownMenu,
+    type MultiSelectOption,
+    type MenuItem
   } from '$lib/components/molecules/index.js';
   import { ConfirmDialog, Dialog } from '$lib/components/organisms/index.js';
   import { HugeiconsIcon } from '@hugeicons/svelte';
@@ -30,7 +32,8 @@
     Edit02Icon,
     SentIcon,
     CheckmarkCircle02Icon,
-    Alert02Icon
+    Alert02Icon,
+    MoreHorizontalIcon
   } from '@hugeicons/core-free-icons';
   import type { LayoutData } from '../$types';
 
@@ -61,7 +64,7 @@
   let invites = $state<InviteItem[]>([]);
 
   let searchQuery = $state('');
-  let roleFilter = $state<'all' | 'owner' | 'member'>('all');
+  let roleFilter = $state<'all' | 'owner' | 'admin' | 'member'>('all');
 
   let inviteDialogOpen = $state(false);
   let email = $state('');
@@ -73,6 +76,9 @@
   let removeDialogOpen = $state(false);
   let memberToRemove = $state<ApiWorkspaceMember | null>(null);
   let removing = $state(false);
+  let roleChangeId = $state<string | null>(null);
+  let roleDialogOpen = $state(false);
+  let memberToChangeRole = $state<ApiWorkspaceMember | null>(null);
 
   let copiedKey = $state<string | null>(null);
   let inviteActionId = $state<string | null>(null);
@@ -80,6 +86,7 @@
   let inviteToDelete = $state<InviteItem | null>(null);
 
   const isOwner = $derived(data.workspace?.role === 'owner');
+  const canManageMembers = $derived(data.workspace?.role === 'owner' || data.workspace?.role === 'admin');
   const currentUserId = $derived(data.user?.id);
   const groupMemberOptions = $derived.by<MultiSelectOption[]>(() => {
     const options = members.map((member) => ({
@@ -154,6 +161,7 @@
   }
 
   const ownersCount = $derived(members.filter((m) => m.role === 'owner').length);
+  const adminsCount = $derived(members.filter((m) => m.role === 'admin').length);
   const staffCount = $derived(members.filter((m) => m.role === 'member').length);
 
   const filteredMembers = $derived(
@@ -161,6 +169,7 @@
       const matchRole =
         roleFilter === 'all' ||
         (roleFilter === 'owner' && member.role === 'owner') ||
+        (roleFilter === 'admin' && member.role === 'admin') ||
         (roleFilter === 'member' && member.role === 'member');
       if (!matchRole) return false;
 
@@ -176,7 +185,7 @@
     try {
       const [membersRes, invitesRes, groupsRes] = await Promise.all([
         api.listWorkspaceMembers(data.workspace.id),
-        data.workspace.role === 'owner'
+        canManageMembers
           ? api.listWorkspaceInvites(data.workspace.id).catch(() => ({ invites: [] }))
           : Promise.resolve({ invites: [] }),
         api.listWorkspaceMemberGroups(data.workspace.id).catch(() => ({ groups: [] }))
@@ -201,7 +210,7 @@
   });
 
   async function invite() {
-    if (!isOwner || !email.trim() || !data.workspace) return;
+    if (!canManageMembers || !email.trim() || !data.workspace) return;
     inviting = true;
     error = null;
     success = null;
@@ -242,6 +251,55 @@
     } finally {
       removing = false;
     }
+  }
+
+  async function changeMemberRole(member: ApiWorkspaceMember, role: 'admin' | 'member') {
+    if (!data.workspace?.id || roleChangeId) return;
+    roleChangeId = member.id;
+    try {
+      await api.updateWorkspaceMemberRole(data.workspace.id, member.id, role);
+      await loadMembersData();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : tr('members.roleUpdateError'));
+    } finally {
+      roleChangeId = null;
+    }
+  }
+
+  function triggerRoleChange(member: ApiWorkspaceMember) {
+    memberToChangeRole = member;
+    roleDialogOpen = true;
+  }
+
+  async function confirmRoleChange() {
+    const member = memberToChangeRole;
+    if (!member) return;
+    await changeMemberRole(member, member.role === 'admin' ? 'member' : 'admin');
+    roleDialogOpen = false;
+    memberToChangeRole = null;
+  }
+
+  function memberActionItems(member: ApiWorkspaceMember): MenuItem[] {
+    const isMemberOwner = member.role === 'owner';
+    const isMe = member.id === currentUserId;
+    if (!canManageMembers || isMemberOwner || isMe) return [];
+
+    const items: MenuItem[] = [];
+    if (isOwner) {
+      items.push({
+        label: member.role === 'admin' ? tr('members.removeAdmin') : tr('members.makeAdmin'),
+        onselect: () => triggerRoleChange(member)
+      });
+    }
+    if (isOwner || member.role === 'member') {
+      items.push({
+        label: tr('common.delete'),
+        destructive: true,
+        separatorBefore: items.length > 0,
+        onselect: () => triggerRemove(member)
+      });
+    }
+    return items;
   }
 
   async function copyToClipboard(text: string, key: string) {
@@ -339,7 +397,7 @@
         </p>
       </div>
 
-      {#if isOwner}
+      {#if canManageMembers}
         <Button
           variant="primary"
           onclick={() => {
@@ -404,6 +462,7 @@
         items={[
           { label: tr('common.all'), value: 'all', badge: members.length },
           { label: tr('common.owner'), value: 'owner', badge: ownersCount },
+          { label: tr('common.admin'), value: 'admin', badge: adminsCount },
           { label: tr('common.member'), value: 'member', badge: staffCount }
         ]}
       />
@@ -496,8 +555,8 @@
                   </div>
                 </td>
                 <td class="px-4 py-3 sm:px-6 sm:py-4">
-                  <Badge tone={isMemberOwner ? 'done' : 'idle'} variant="soft">
-                    {isMemberOwner ? tr('common.owner') : tr('common.member')}
+                  <Badge tone={isMemberOwner ? 'done' : member.role === 'admin' ? 'progress' : 'idle'} variant="soft">
+                    {isMemberOwner ? tr('common.owner') : member.role === 'admin' ? tr('common.admin') : tr('common.member')}
                   </Badge>
                 </td>
                 <td class="px-4 py-3 sm:px-6 sm:py-4 ds-caption text-mute">
@@ -516,16 +575,20 @@
                         <span>{tr('members.message')}</span>
                       </Button>
                     {/if}
-                    {#if isOwner && !isMemberOwner && !isMe}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        class="text-status-urgent-ink hover:bg-status-urgent-soft hover:text-status-urgent-strong h-8 px-2.5"
-                        onclick={() => triggerRemove(member)}
-                      >
-                        <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.8} />
-                        <span>{tr('common.delete')}</span>
-                      </Button>
+                    {#if memberActionItems(member).length > 0}
+                      <DropdownMenu items={memberActionItems(member)} align="end" label={tr('members.moreActions')}>
+                        {#snippet trigger({ toggle })}
+                          <IconButton
+                            variant="card"
+                            size="sm"
+                            label={tr('members.moreActions')}
+                            disabled={roleChangeId === member.id}
+                            onclick={toggle}
+                          >
+                            <HugeiconsIcon icon={MoreHorizontalIcon} size={15} strokeWidth={1.8} />
+                          </IconButton>
+                        {/snippet}
+                      </DropdownMenu>
                     {/if}
                   </div>
                 </td>
@@ -611,7 +674,7 @@
   </section>
 
   <!-- Pending Invites Table -->
-  {#if isOwner && invites.length > 0}
+  {#if canManageMembers && invites.length > 0}
     <section class="overflow-hidden rounded-lg border border-hairline bg-card shadow-card">
       <div class="border-b border-hairline px-4 py-3 sm:px-6 sm:py-4">
         <h2 class="ds-section-title text-ink">{tr('members.invitesTitle', { count: invites.length })}</h2>
@@ -814,6 +877,23 @@
   loading={groupSaving}
   onconfirm={confirmDeleteGroup}
   oncancel={() => (groupToDelete = null)}
+/>
+
+<!-- Confirm Dialog: Ubah Peranan Admin -->
+<ConfirmDialog
+  bind:open={roleDialogOpen}
+  title={memberToChangeRole?.role === 'admin' ? tr('members.roleMemberTitle') : tr('members.roleAdminTitle')}
+  description={memberToChangeRole
+    ? tr(memberToChangeRole.role === 'admin' ? 'members.roleMemberDescription' : 'members.roleAdminDescription', { name: memberToChangeRole.name })
+    : tr('members.roleFallback')}
+  confirmLabel={tr('members.roleConfirm')}
+  cancelLabel={tr('common.cancel')}
+  loading={roleChangeId !== null}
+  onconfirm={confirmRoleChange}
+  oncancel={() => {
+    roleDialogOpen = false;
+    memberToChangeRole = null;
+  }}
 />
 
 <!-- Confirm Dialog: Hapus Anggota -->

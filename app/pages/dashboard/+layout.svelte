@@ -191,7 +191,7 @@
   let accounts = $state<ApiAccount[]>([]);
   let sidebarCollapsed = $state(false);
   let workspaces = $state<
-    Array<{ id: string; name: string; slug: string; role: 'owner' | 'member'; joinedAt: string }>
+    Array<{ id: string; name: string; slug: string; role: 'owner' | 'admin' | 'member'; joinedAt: string }>
   >([]);
   let mobileNavOpen = $state(false);
   let mobileDrawerOpen = $state(false);
@@ -1221,10 +1221,10 @@
     settingsItems={sidebarSettingsItems}
     userName={data.user?.name ?? 'User'}
     userEmail={data.user?.email}
-    userRole={data.user?.platformAdmin ? 'Platform Admin' : (data.workspace?.role === 'owner' ? 'Owner' : 'Member')}
+    userRole={data.user?.platformAdmin ? 'Platform Admin' : (data.workspace?.role === 'owner' ? 'Owner' : data.workspace?.role === 'admin' ? 'Admin' : 'Member')}
     userSrc={data.user?.avatarUrl ?? undefined}
     workspaceName={data.workspace?.name ?? 'actjom'}
-    workspaceRole={data.workspace?.role ? (data.workspace.role === 'owner' ? 'Owner' : 'Member') : undefined}
+    workspaceRole={data.workspace?.role ? (data.workspace.role === 'owner' ? 'Owner' : data.workspace.role === 'admin' ? 'Admin' : 'Member') : undefined}
     workspaces={workspaces}
     currentWorkspaceId={data.workspace?.id}
     onSwitchWorkspace={switchWorkspace}
@@ -1473,7 +1473,7 @@
     onCreateWorkspace={openCreateWorkspace}
     userName={data.user?.name ?? 'User'}
     userEmail={data.user?.email}
-    userRole={data.user?.platformAdmin ? 'Platform Admin' : (data.workspace?.role === 'owner' ? 'Owner' : 'Member')}
+    userRole={data.user?.platformAdmin ? 'Platform Admin' : (data.workspace?.role === 'owner' ? 'Owner' : data.workspace?.role === 'admin' ? 'Admin' : 'Member')}
     userSrc={data.user?.avatarUrl ?? undefined}
     accounts={accounts}
     currentUserId={data.user?.id}

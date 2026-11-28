@@ -22,7 +22,7 @@ export type ApiWorkspace = {
   id: string;
   name: string;
   slug: string;
-  role: 'owner' | 'member';
+  role: 'owner' | 'admin' | 'member';
 };
 
 export type ApiWorkflow = {
@@ -602,7 +602,7 @@ export type ApiWorkspaceMember = {
   email: string;
   name: string;
   avatarUrl: string | null;
-  role: 'owner' | 'member';
+  role: 'owner' | 'admin' | 'member';
   joinedAt: string;
 };
 export type ApiWorkspaceMemberGroup = {
@@ -739,7 +739,7 @@ export type ApiChatMember = {
   email: string;
   name: string;
   avatarUrl: string | null;
-  role: 'owner' | 'member';
+  role: 'owner' | 'admin' | 'member';
 };
 
 export type MeResponse = {
@@ -1190,7 +1190,7 @@ export const api = {
         id: string;
         name: string;
         slug: string;
-        role: 'owner' | 'member';
+        role: 'owner' | 'admin' | 'member';
         joinedAt: string;
       }>;
     }>('/workspaces', { fetch: fetchFn }),
@@ -1255,6 +1255,21 @@ export const api = {
       method: 'DELETE',
       fetch: fetchFn
     }),
+
+  updateWorkspaceMemberRole: (
+    workspaceId: string,
+    userId: string,
+    role: 'admin' | 'member',
+    fetchFn?: FetchLike
+  ) =>
+    request<{ member: { id: string; role: 'admin' | 'member' } }>(
+      `/workspaces/${workspaceId}/members/${userId}/role`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+        fetch: fetchFn
+      }
+    ),
 
   getInvite: (token: string, fetchFn?: FetchLike) =>
     request<{
@@ -2024,7 +2039,7 @@ export const api = {
         id: string;
         email: string;
         name: string;
-        role: 'owner' | 'member';
+        role: 'owner' | 'admin' | 'member';
         joinedAt: string;
       }>;
     }>(`/admin/workspaces/${workspaceId}/members`, { fetch: fetchFn }),
