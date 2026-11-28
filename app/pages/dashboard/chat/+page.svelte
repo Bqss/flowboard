@@ -15,7 +15,7 @@
   } from '$lib/api/client';
   import { dashboardText } from '$lib/i18n/dashboard.js';
   import { locale } from '$lib/i18n/index.js';
-  import { Avatar, Badge, Button, IconButton, Input, MessageTicks, Skeleton, Switch, Tooltip } from '$lib/components/atoms/index.js';
+  import { Avatar, Badge, Button, IconButton, Input, MessageTicks, Skeleton, Switch, Textarea, Tooltip } from '$lib/components/atoms/index.js';
   import { ChatAudioPlayer, ChatForwardDialog, ChatMessageContextMenu, ChatReactionPicker, ChatStickerPicker, ChatVideoPlayer, FormField, SearchInput, toast } from '$lib/components/molecules/index.js';
   import { formatStickerMessage, isStickerMessage, parseSticker, type ChatSticker } from '$lib/chat/stickers.js';
   import { applyLegacyReadEvent, applyReceiptEvent, getMessageStatus } from '$lib/chat/receipts.js';
@@ -166,8 +166,8 @@
     conversations.reduce((acc, conv) => acc + (conv.unreadCount || 0), 0)
   );
   let stickerPickerOpen = $state(false);
-  let mobileActionsOpen = $state(false);
-  let mobileActionsEl = $state<HTMLDivElement | null>(null);
+  let composerMenuOpen = $state(false);
+  let composerMenuEl = $state<HTMLDivElement | null>(null);
 
 
   function reactionCounts(msg: ApiChatMessage): Array<{ reaction: string; count: number; reactedByMe: boolean; userNames: string[] }> {
@@ -1182,14 +1182,41 @@
   }
 
 
-  let composerInputElement = $state<HTMLInputElement | null>(null);
+  let composerTextareaElement = $state<HTMLTextAreaElement | null>(null);
+  const COMPOSER_MAX_HEIGHT = 160;
+
+  // Grow the composer with its content, up to COMPOSER_MAX_HEIGHT, then scroll.
+  function resizeComposer() {
+    const el = composerTextareaElement;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
+    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
+  }
+
+  // Re-measure whenever the draft changes (typing, cleared after send, edit prefill, sticker insert).
+  $effect(() => {
+    void composerText;
+    resizeComposer();
+  });
+
+  // Enter inserts a new line; Ctrl/Cmd+Enter sends (or saves the edit). The send button still works.
+  function handleComposerKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    if (editingMessageId) {
+      saveEditMessage();
+    } else {
+      sendMessage();
+    }
+  }
 
   function startEditMessage(msg: ApiChatMessage) {
     editingMessageId = msg.id;
     composerText = msg.body;
     replyToMessage = null;
     requestAnimationFrame(() => {
-      composerInputElement?.focus();
+      composerTextareaElement?.focus();
     });
   }
 
@@ -1586,15 +1613,16 @@
 </svelte:head>
 <svelte:window
   onclick={(e) => {
-    if (mobileActionsOpen && mobileActionsEl && !mobileActionsEl.contains(e.target as Node)) {
-      mobileActionsOpen = false;
+    if (composerMenuOpen && composerMenuEl && !composerMenuEl.contains(e.target as Node)) {
+      composerMenuOpen = false;
     }
   }}
   onkeydown={(e) => {
-    if (e.key === 'Escape' && mobileActionsOpen) {
-      mobileActionsOpen = false;
+    if (e.key === 'Escape' && composerMenuOpen) {
+      composerMenuOpen = false;
     }
   }}
+  onresize={resizeComposer}
 />
 
 
@@ -2596,7 +2624,7 @@
               sendMessage();
             }
           }}
-          class="relative flex items-center gap-1.5 sm:gap-2"
+          class="relative flex items-end gap-1.5 sm:gap-2"
         >
           <input
             type="file"
@@ -2645,126 +2673,91 @@
               </IconButton>
             </div>
           {:else}
-            <!-- Mobile '+' Trigger & Dropdown Menu -->
-            <div bind:this={mobileActionsEl} class="relative flex md:hidden items-center shrink-0">
-              <IconButton variant="ghost" size="sm" label="Tindakan lainnya" class="flex size-9 shrink-0 items-center justify-center rounded-md bg-canvas-sunken text-mute hover:bg-hairline hover:text-ink active:scale-95 transition-all cursor-pointer {mobileActionsOpen ? 'bg-primary-soft text-primary ring-2 ring-primary/20' : ''}" onclick={() => (mobileActionsOpen = !mobileActionsOpen)} disabled={uploadingAttachment || sendingMessage}>
+            <!-- '+' Trigger & Attach Menu (file, sticker, voice) — same on mobile & desktop -->
+            <div bind:this={composerMenuEl} class="relative flex items-center shrink-0">
+              <IconButton variant="ghost" size="sm" label="Tindakan lainnya" class="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-md bg-canvas-sunken text-mute hover:bg-hairline hover:text-ink active:scale-95 transition-all cursor-pointer {composerMenuOpen ? 'bg-primary-soft text-primary ring-2 ring-primary/20' : ''}" onclick={() => (composerMenuOpen = !composerMenuOpen)} disabled={uploadingAttachment || sendingMessage}>
                 <HugeiconsIcon
                   icon={Add01Icon}
                   size={19}
                   strokeWidth={2.2}
-                  class="transition-transform duration-150 {mobileActionsOpen ? 'rotate-45' : ''}"
+                  class="transition-transform duration-150 {composerMenuOpen ? 'rotate-45' : ''}"
                 />
               </IconButton>
 
-              {#if mobileActionsOpen}
-                <div
-                  class="absolute bottom-full mb-3 left-0 z-50 min-w-[200px] rounded-md border border-hairline bg-card/95 backdrop-blur-md p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
-                >
-                  <!-- Lampirkan file -->
-                  <button
-                    type="button"
-                    onclick={() => {
-                      mobileActionsOpen = false;
-                      fileInputEl?.click();
-                    }}
-                    class="group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-badge font-semibold text-ink hover:bg-canvas-sunken active:bg-canvas-sunken/80 transition-colors cursor-pointer text-left"
-                  >
-                    <div class="flex size-7 items-center justify-center rounded-md bg-canvas-sunken text-mute group-hover:text-ink transition-colors">
-                      <HugeiconsIcon icon={Attachment01Icon} size={18} strokeWidth={1.8} />
-                    </div>
-                    <span>Lampirkan file</span>
-                  </button>
+              {#if composerMenuOpen}
+                <div class="absolute bottom-full mb-3 left-0 z-50 w-64 rounded-2xl border border-hairline bg-card/95 backdrop-blur-md p-3 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div class="grid grid-cols-3 gap-2">
+                    <!-- File -->
+                    <button
+                      type="button"
+                      onclick={() => {
+                        composerMenuOpen = false;
+                        fileInputEl?.click();
+                      }}
+                      class="group flex flex-col items-center gap-2 rounded-md p-2 text-center cursor-pointer"
+                    >
+                      <span class="flex size-14 items-center justify-center rounded-full bg-primary-soft text-primary transition-transform group-hover:scale-105 group-active:scale-95">
+                        <HugeiconsIcon icon={Attachment01Icon} size={24} strokeWidth={1.8} />
+                      </span>
+                      <span class="text-badge font-semibold text-ink">File</span>
+                    </button>
 
-                  <!-- Stiker & Emoji -->
-                  <button
-                    type="button"
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      mobileActionsOpen = false;
-                      stickerPickerOpen = true;
-                    }}
-                    class="group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-badge font-semibold text-ink hover:bg-canvas-sunken active:bg-canvas-sunken/80 transition-colors cursor-pointer text-left"
-                  >
-                    <div class="flex size-7 items-center justify-center rounded-md bg-canvas-sunken text-mute group-hover:text-ink transition-colors">
-                      <HugeiconsIcon icon={SmileIcon} size={18} strokeWidth={1.8} />
-                    </div>
-                    <span>Stiker & Emoji</span>
-                  </button>
+                    <!-- Stiker & emoji -->
+                    <button
+                      type="button"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        composerMenuOpen = false;
+                        stickerPickerOpen = true;
+                      }}
+                      class="group flex flex-col items-center gap-2 rounded-md p-2 text-center cursor-pointer"
+                    >
+                      <span class="flex size-14 items-center justify-center rounded-full bg-primary-soft text-primary transition-transform group-hover:scale-105 group-active:scale-95">
+                        <HugeiconsIcon icon={SmileIcon} size={24} strokeWidth={1.8} />
+                      </span>
+                      <span class="text-badge font-semibold text-ink">Stiker & emoji</span>
+                    </button>
 
-                  <!-- Pesan Suara -->
-                  <button
-                    type="button"
-                    onclick={() => {
-                      mobileActionsOpen = false;
-                      startVoiceRecording();
-                    }}
-                    disabled={isStartingVoiceRecording || voiceDraftFile !== null}
-                    class="group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-badge font-semibold text-ink hover:bg-canvas-sunken active:bg-canvas-sunken/80 transition-colors cursor-pointer text-left disabled:opacity-50"
-                  >
-                    <div class="flex size-7 items-center justify-center rounded-md bg-canvas-sunken text-mute group-hover:text-ink transition-colors">
-                      <HugeiconsIcon icon={Mic01Icon} size={18} strokeWidth={1.8} />
-                    </div>
-                    <span>Pesan Suara</span>
-                  </button>
+                    <!-- Pesan suara -->
+                    <button
+                      type="button"
+                      onclick={() => {
+                        composerMenuOpen = false;
+                        startVoiceRecording();
+                      }}
+                      disabled={isStartingVoiceRecording || uploadingAttachment || sendingMessage || voiceDraftFile !== null}
+                      class="group flex flex-col items-center gap-2 rounded-md p-2 text-center cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <span class="flex size-14 items-center justify-center rounded-full bg-primary-soft text-primary transition-transform group-hover:scale-105 group-active:scale-95">
+                        {#if isStartingVoiceRecording}
+                          <span class="size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true"></span>
+                        {:else}
+                          <HugeiconsIcon icon={Mic01Icon} size={24} strokeWidth={1.8} />
+                        {/if}
+                      </span>
+                      <span class="text-badge font-semibold text-ink">Pesan suara</span>
+                    </button>
+                  </div>
+
+                  <!-- Pointer toward the '+' button -->
+                  <span class="absolute -bottom-1.5 left-3 size-3 rotate-45 border-b border-r border-hairline bg-card" aria-hidden="true"></span>
                 </div>
               {/if}
-            </div>
-
-            <!-- Desktop Action Icons Cluster (Preserved & Properly Sized) -->
-            <div class="hidden md:flex items-center gap-1 shrink-0">
-              <IconButton
-                variant="ghost"
-                size="md"
-                class="size-10 rounded-md"
-                label="Lampirkan file"
-                onclick={() => fileInputEl?.click()}
-                disabled={uploadingAttachment || sendingMessage}
-              >
-                <HugeiconsIcon icon={Attachment01Icon} size={21} strokeWidth={1.8} />
-              </IconButton>
-
-              <IconButton
-                variant="ghost"
-                size="md"
-                class="size-10 rounded-md {stickerPickerOpen ? 'text-primary bg-primary-soft/60' : ''}"
-                label="Pilih stiker & emoji"
-                onclick={(e) => {
-                  e.stopPropagation();
-                  stickerPickerOpen = !stickerPickerOpen;
-                }}
-                disabled={uploadingAttachment || sendingMessage}
-              >
-                <HugeiconsIcon icon={SmileIcon} size={21} strokeWidth={1.8} />
-              </IconButton>
-
-              <IconButton
-                variant="ghost"
-                size="md"
-                class="size-10 rounded-md"
-                label={isStartingVoiceRecording ? 'Meminta izin mikrofon' : 'Rekam pesan suara'}
-                onclick={startVoiceRecording}
-                disabled={isStartingVoiceRecording || uploadingAttachment || sendingMessage || voiceDraftFile !== null}
-              >
-                {#if isStartingVoiceRecording}
-                  <span class="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true"></span>
-                {:else}
-                  <HugeiconsIcon icon={Mic01Icon} size={21} strokeWidth={1.8} />
-                {/if}
-              </IconButton>
             </div>
 
           {/if}
 
           <!-- Text Input -->
           <div class="relative min-w-0 flex-1">
-            <input
-              bind:this={composerInputElement}
-              type="text"
+            <Textarea
+              bind:ref={composerTextareaElement}
+              rows={1}
               bind:value={composerText}
               oninput={handleComposerInput}
+              onkeydown={handleComposerKeydown}
               onpaste={handleComposerPaste}
               placeholder={editingMessageId ? 'Edit pesan…' : 'Tulis pesan…'}
-              class="h-9 sm:h-10 w-full rounded-md border border-hairline bg-canvas-sunken/60 px-3.5 sm:px-4 text-badge sm:text-sm text-ink placeholder:text-mute focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/15 transition-all {editingMessageId ? 'ring-2 ring-primary/30 border-primary bg-card' : ''}"
+              class="min-h-9 sm:min-h-10 max-h-40 resize-none overflow-hidden rounded-md border-hairline bg-canvas-sunken/60 px-3.5 sm:px-4 py-2 text-badge sm:text-sm leading-5 text-ink placeholder:text-mute focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/15 transition-all {editingMessageId ? 'ring-2 ring-primary/30 border-primary bg-card' : ''}"
             />
           </div>
 
