@@ -64,7 +64,9 @@ function sanitizeTag(source: string): string {
   if (!match) return escapeText(source);
 
   const closing = Boolean(match[1]);
-  const tag = match[2].toLowerCase();
+  // Browsers emit <strike> for the strikethrough command; store it as the equivalent <s>.
+  const rawTag = match[2].toLowerCase();
+  const tag = rawTag === 'strike' ? 's' : rawTag;
   const attributes = match[3] ?? '';
   if (!allowedTags[tag]) return '';
   if (closing) return voidTags[tag] ? '' : `</${tag}>`;
