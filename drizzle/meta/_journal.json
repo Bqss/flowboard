@@ -232,6 +232,13 @@
       "when": 1794929894499,
       "tag": "0032_lying_champions",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795742060037,
+      "tag": "0033_yellow_wallow",
+      "breakpoints": true
     }
   ]
 }

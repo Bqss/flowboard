@@ -15,7 +15,7 @@ import {
   type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
-export const workspaceRoleEnum = pgEnum('workspace_role', ['owner', 'member']);
+export const workspaceRoleEnum = pgEnum('workspace_role', ['owner', 'admin', 'member']);
 export const checklistActionKindEnum = pgEnum('checklist_action_kind', ['none', 'send', 'followup']);
 export const whatsappJobStatusEnum = pgEnum('whatsapp_job_status', [
   'pending',
