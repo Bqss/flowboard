@@ -13,6 +13,7 @@ import { createSession } from './auth';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 const GOOGLE_USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 
 const SCOPES = ['openid', 'email', 'profile'].join(' ');
@@ -91,6 +92,22 @@ export async function getGoogleUserInfo(accessToken: string): Promise<GoogleUser
   }
 
   return res.json() as Promise<GoogleUserInfo>;
+}
+
+/** Profile behind an access token from a native app, which has to be issued to one of our clients. */
+export async function getMobileGoogleUserInfo(accessToken: string): Promise<GoogleUserInfo> {
+  const res = await fetch(GOOGLE_TOKENINFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ access_token: accessToken })
+  });
+  if (!res.ok) throw new Error(`Google tokeninfo fetch failed: ${res.status}`);
+
+  const { aud } = (await res.json()) as { aud?: string };
+  if (!aud || ![env.googleClientId, ...env.googleMobileClientIds].includes(aud)) {
+    throw new Error('Google token was issued to another client');
+  }
+  return getGoogleUserInfo(accessToken);
 }
 
 /**
