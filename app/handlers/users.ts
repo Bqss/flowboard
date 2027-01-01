@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db, users } from '../db';
 import { toPublicUser, type Ctx } from '../core';
 
-/** User handlers. Routing + validation live in `routes/users.ts`. */
+/** User handlers. Routing, validation and who may call what live in `routes/users.ts`. */
 
 type UpdateBody = { name: string; phone?: string };
 type IdParams = { id: string };

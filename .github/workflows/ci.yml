@@ -37,6 +37,7 @@ jobs:
           bun test test/mcp/oauth-rules.test.ts test/mcp/tools.test.ts
           bun test test/mcp/flow.test.ts
           bun test test/auth/mobile-auth.test.ts
+          bun test test/auth/users.test.ts
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/actjom_test
 
