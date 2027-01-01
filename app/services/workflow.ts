@@ -579,17 +579,19 @@ export const deleteStage = async (workflowId: string, stageId: string) => {
     throw new WorkflowError('Move or remove cards before deleting this stage.');
   }
 
-  const [deleted] = await db.delete(stages).where(eq(stages.id, stageId)).returning();
-  if (!deleted) return null;
+  return db.transaction(async (tx) => {
+    const [deleted] = await tx.delete(stages).where(eq(stages.id, stageId)).returning();
+    if (!deleted) return null;
 
-  const remaining = workflowStages.filter((stage) => stage.id !== stageId);
-  await Promise.all(
-    remaining.map((stage, index) =>
-      db.update(stages).set({ position: index, updatedAt: new Date() }).where(eq(stages.id, stage.id))
-    )
-  );
-
-  return deleted;
+    // One by one from the front: each stage moves into a place that is already
+    // free. All at once can collide on the unique (workflow, position) index.
+    const remaining = workflowStages.filter((stage) => stage.id !== stageId);
+    for (const [index, stage] of remaining.entries()) {
+      if (stage.position === index) continue;
+      await tx.update(stages).set({ position: index, updatedAt: new Date() }).where(eq(stages.id, stage.id));
+    }
+    return deleted;
+  });
 };
 
 export const reorderStages = async (workflowId: string, orderedStageIds: string[]) => {

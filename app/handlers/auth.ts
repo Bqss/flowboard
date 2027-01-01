@@ -18,6 +18,7 @@ import {
   sessionCookieOptions
 } from '@/services';
 import { createWorkspaceForUser, getActiveWorkspaceContext } from '@/services/workspace';
+import { revokeAllMcpConnections } from '@/services/mcp/oauth';
 import { logger } from '@/services/logger';
 import { isLockedOut, getRemainingLockoutMs, recordFailedAttempt, clearAttempts } from '@/services/throttle';
 
@@ -209,6 +210,7 @@ export async function changePassword({ body, user, cookie, set, clientIp }: Ctx<
   // Invalidate every session (including this one), then issue a fresh session so
   // the current device stays logged in while other devices are forced to re-auth.
   await destroyUserSessions(user.id);
+  await revokeAllMcpConnections(user.id);
   const sessionId = await createSession(user.id);
   setSessionCookies(cookie, user.id, sessionId);
 

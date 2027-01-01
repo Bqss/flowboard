@@ -243,9 +243,12 @@ export async function getMessagesHandler(ctx: Ctx<unknown, ConversationParams>) 
   }
   let before: { createdAt: Date; id: string } | undefined;
   if (ctx.query.before) {
-    const [createdAtStr, id] = ctx.query.before.split(':');
-    if (createdAtStr && id) {
-      before = { createdAt: new Date(createdAtStr), id };
+    // `<ISO time>:<message id>` — the time has colons of its own.
+    const split = ctx.query.before.lastIndexOf(':');
+    const createdAt = new Date(ctx.query.before.slice(0, split));
+    const id = ctx.query.before.slice(split + 1);
+    if (split > 0 && id && !Number.isNaN(createdAt.getTime())) {
+      before = { createdAt, id };
     }
   }
   const { messages, receipts } = await getMessages(ctx.workspace.id, ctx.params.conversationId, ctx.user.id, before);

@@ -101,6 +101,27 @@ type AuthShellCopy = {
 	footer: string;
 };
 
+export type AuthConsentCopy = {
+	metaTitle: string;
+	title: (app: string) => string;
+	returnsTo: (host: string) => string;
+	signedInAs: string;
+	switchAccount: string;
+	allowsTitle: string;
+	read: string;
+	write: string;
+	whatsapp: string;
+	limits: string;
+	allow: string;
+	deny: string;
+	invalidTitle: string;
+	unknownApp: string;
+	invalidRedirect: string;
+	impersonating: string;
+	failed: string;
+	back: string;
+};
+
 export type AuthCopy = {
 	meta: {
 		loginTitle: string;
@@ -111,6 +132,7 @@ export type AuthCopy = {
 	shell: AuthShellCopy;
 	login: AuthLoginCopy;
 	register: AuthRegisterCopy;
+	consent: AuthConsentCopy;
 };
 
 const errorCopy = (copy: Omit<AuthErrorCopy, 'tooManyAttempts'> & { tooManyAttempts: AuthErrorCopy['tooManyAttempts'] }): AuthErrorCopy => copy;
@@ -228,6 +250,26 @@ export const authCopy: Record<Locale, AuthCopy> = {
 				oauthEmailNotVerified: 'Your Google email is not verified.',
 				oauthStateMismatch: 'Security check failed. Try again.'
 			})
+		},
+		consent: {
+			metaTitle: 'Connect an app — actjom',
+			title: (app) => `Connect ${app} to ActJom?`,
+			returnsTo: (host) => `After this you go back to ${host}.`,
+			signedInAs: 'Signed in as',
+			switchAccount: 'Use another account',
+			allowsTitle: 'It will be able to',
+			read: 'Read your workspaces: boards, workflows, customers and team chat',
+			write: 'Create, change and delete things as you',
+			whatsapp: 'Trigger WhatsApp messages to customers, for example by moving a card',
+			limits: 'It never gets more access than you have. You can disconnect it any time in Settings.',
+			allow: 'Allow',
+			deny: 'Cancel',
+			invalidTitle: 'This connection does not work',
+			unknownApp: 'ActJom does not know this app. Remove the connection in the app and add it again.',
+			invalidRedirect: 'The app wants to return to an address it did not register. Nothing was shared.',
+			impersonating: 'Stop impersonating this user before you connect an app.',
+			failed: 'That did not work. Try again.',
+			back: 'To ActJom'
 		}
 	},
 	ms: {
@@ -342,6 +384,26 @@ export const authCopy: Record<Locale, AuthCopy> = {
 				oauthEmailNotVerified: 'E-mel Google anda belum disahkan.',
 				oauthStateMismatch: 'Semakan keselamatan gagal. Cuba lagi.'
 			})
+		},
+		consent: {
+			metaTitle: 'Sambung aplikasi — actjom',
+			title: (app) => `Sambungkan ${app} ke ActJom?`,
+			returnsTo: (host) => `Selepas ini anda kembali ke ${host}.`,
+			signedInAs: 'Log masuk sebagai',
+			switchAccount: 'Guna akaun lain',
+			allowsTitle: 'Aplikasi ini boleh',
+			read: 'Membaca ruang kerja anda: papan, aliran kerja, pelanggan dan sembang pasukan',
+			write: 'Mencipta, mengubah dan memadam bagi pihak anda',
+			whatsapp: 'Mencetuskan mesej WhatsApp kepada pelanggan, contohnya dengan memindahkan kad',
+			limits: 'Aksesnya tidak pernah melebihi akses anda. Anda boleh memutuskannya bila-bila masa di Tetapan.',
+			allow: 'Benarkan',
+			deny: 'Batal',
+			invalidTitle: 'Sambungan ini tidak berfungsi',
+			unknownApp: 'ActJom tidak mengenali aplikasi ini. Buang sambungan dalam aplikasi itu dan tambah semula.',
+			invalidRedirect: 'Aplikasi ini mahu kembali ke alamat yang tidak didaftarkan. Tiada apa-apa dikongsi.',
+			impersonating: 'Berhenti menyamar sebagai pengguna ini sebelum menyambungkan aplikasi.',
+			failed: 'Tidak berjaya. Cuba lagi.',
+			back: 'Ke ActJom'
 		}
 	}
 };

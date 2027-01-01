@@ -2,6 +2,8 @@ import { join, normalize } from 'node:path';
 import type { Handle } from '@sveltejs/kit';
 import { getApi, reloadApi } from '@routes/api';
 import { startScheduler, stopScheduler } from '@services/scheduler';
+import { handleMcpHttp } from '@services/mcp/server';
+
 startScheduler();
 
 /**
@@ -30,6 +32,10 @@ export const handle: Handle = async ({ event, resolve }) => {
       return new Response(file);
     }
   }
+
+  // In production `server.ts` answers these before SvelteKit.
+  const mcpResponse = await handleMcpHttp(event.request, (request) => getApi().handle(request));
+  if (mcpResponse) return mcpResponse;
 
   if (pathname.startsWith('/api')) {
     return getApi().handle(event.request);

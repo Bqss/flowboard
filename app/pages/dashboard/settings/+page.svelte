@@ -8,6 +8,7 @@
   import { HugeiconsIcon } from '@hugeicons/svelte';
   import {
     UserCircleIcon,
+    AiChat02Icon,
     LockPasswordIcon,
     Image01Icon,
     CheckmarkCircle02Icon,
@@ -480,6 +481,17 @@
       </form>
     </section>
   </div>
+
+  <section class="flex flex-col gap-4 rounded-lg border border-hairline bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <div class="flex min-w-0 items-start gap-2">
+      <HugeiconsIcon icon={AiChat02Icon} size={20} strokeWidth={1.8} class="mt-0.5 shrink-0 text-primary" />
+      <div class="min-w-0">
+        <h2 class="ds-section-title text-ink">{tr('connectAi.title')}</h2>
+        <p class="mt-1 text-sm font-normal leading-relaxed text-mute">{tr('connectAi.settingsHint')}</p>
+      </div>
+    </div>
+    <Button variant="secondary" href="/dashboard/settings/ai" class="shrink-0">{tr('connectAi.openGuide')}</Button>
+  </section>
 
   <section data-onboarding="notifications-settings-section" class="rounded-lg border border-hairline bg-card p-4 sm:p-6 shadow-card space-y-6">
     <div class="flex items-center gap-2">

@@ -1015,6 +1015,77 @@ export const mcpApiKeyWorkflows = pgTable(
 
 export type McpApiKeyWorkflow = typeof mcpApiKeyWorkflows.$inferSelect;
 
+// ---------------------------------------------------------------------------
+// MCP OAuth — apps (ChatGPT, Claude, ...) a person connected by signing in.
+// Codes and tokens are stored as SHA-256 hashes only.
+// ---------------------------------------------------------------------------
+
+/** An app that registered itself (RFC 7591). Public clients have no secret. */
+export const mcpOauthClients = pgTable('mcp_oauth_clients', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  redirectUris: text('redirect_uris').array().notNull(),
+  tokenEndpointAuthMethod: text('token_endpoint_auth_method').notNull().default('none'),
+  secretHash: text('secret_hash'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export type McpOauthClient = typeof mcpOauthClients.$inferSelect;
+
+/** One row is one connection: a person, an app, and the current token pair. */
+export const mcpOauthGrants = pgTable(
+  'mcp_oauth_grants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => mcpOauthClients.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    scope: text('scope').notNull(),
+    accessTokenHash: text('access_token_hash').notNull(),
+    refreshTokenHash: text('refresh_token_hash').notNull(),
+    // The pair before the last refresh, so a client whose answer got lost can retry once.
+    previousRefreshTokenHash: text('previous_refresh_token_hash'),
+    accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
+    refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }).notNull(),
+    refreshedAt: timestamp('refreshed_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true })
+  },
+  (table) => [
+    uniqueIndex('mcp_oauth_grants_access_token_hash_idx').on(table.accessTokenHash),
+    uniqueIndex('mcp_oauth_grants_refresh_token_hash_idx').on(table.refreshTokenHash),
+    index('mcp_oauth_grants_previous_refresh_idx').on(table.previousRefreshTokenHash),
+    index('mcp_oauth_grants_user_idx').on(table.userId)
+  ]
+);
+
+export type McpOauthGrant = typeof mcpOauthGrants.$inferSelect;
+
+/** Single-use authorization code. Reusing one revokes the grant it produced. */
+export const mcpOauthCodes = pgTable(
+  'mcp_oauth_codes',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => mcpOauthClients.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    redirectUri: text('redirect_uri').notNull(),
+    scope: text('scope').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    grantId: uuid('grant_id').references(() => mcpOauthGrants.id, { onDelete: 'set null' })
+  },
+  (table) => [index('mcp_oauth_codes_expires_idx').on(table.expiresAt)]
+);
+
 export const onboardingState = pgTable(
   'onboarding_state',
   {

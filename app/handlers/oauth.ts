@@ -8,6 +8,7 @@ import {
   googleLoginOrCreate
 } from '@/services/oauth';
 import { logger } from '@/services/logger';
+import { safeRedirect } from '@/lib/safe-redirect';
 import type { Ctx } from '@/core';
 
 /**
@@ -36,9 +37,9 @@ export async function googleRedirect({ query, cookie, set }: Ctx) {
   });
 
   // Remember where to go after login (default: /dashboard/chat)
-  const dest = !query.redirect || query.redirect === '/dashboard' ? '/dashboard/chat' : query.redirect;
+  // base64url: reading a cookie decodes it twice, which would break a path that carries an encoded URL.
   cookie[DESTINATION_COOKIE].set({
-    value: dest,
+    value: Buffer.from(safeRedirect(query.redirect)).toString('base64url'),
     httpOnly: true,
     sameSite: 'lax',
     secure: env.nodeEnv === 'production',
@@ -84,8 +85,9 @@ export async function googleCallback({ query, cookie, set }: Ctx) {
     const { sessionId, userId } = await googleLoginOrCreate(userInfo);
     setSessionCookies(cookie, userId, sessionId);
 
-    const rawDest = cookie[DESTINATION_COOKIE]?.value;
-    const dest = !rawDest || rawDest === '/dashboard' ? '/dashboard/chat' : rawDest;
+    const dest = safeRedirect(
+      Buffer.from(String(cookie[DESTINATION_COOKIE]?.value ?? ''), 'base64url').toString()
+    );
     cookie[DESTINATION_COOKIE]?.remove?.();
 
     logger.logAuth('oauth_google_success', { email: userInfo.email });

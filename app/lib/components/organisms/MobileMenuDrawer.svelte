@@ -10,6 +10,7 @@
 		Cancel01Icon,
 		UserGroupIcon,
 		Plug02Icon,
+		AiChat02Icon,
 		Settings01Icon,
 		Building06Icon,
 		Add01Icon,
@@ -65,6 +66,8 @@
 			membersDesc?: string;
 			integrations?: string;
 			integrationsDesc?: string;
+			ai?: string;
+			aiDesc?: string;
 			settings?: string;
 			settingsDesc?: string;
 			adminGroup?: string;
@@ -130,6 +133,7 @@
 
 	const isMembersActive = $derived(currentPath.startsWith('/dashboard/members'));
 	const isIntegrationsActive = $derived(currentPath.startsWith('/dashboard/settings/integrations'));
+	const isAiActive = $derived(currentPath.startsWith('/dashboard/settings/ai'));
 	const isSettingsActive = $derived(
 		(currentPath === '/dashboard/settings' || currentPath === '/dashboard/settings/') && !isIntegrationsActive
 	);
@@ -235,7 +239,34 @@
 						</div>
 					</button>
 
-					<!-- 3. Tetapan (Settings) -->
+					<!-- 3. Sambung AI (Connect AI) -->
+					<button
+						type="button"
+						onclick={() => handleNavigate('/dashboard/settings/ai')}
+						class={cn(
+							'flex w-full items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-150',
+							isAiActive
+								? 'border-primary/40 bg-primary-soft/50 ring-1 ring-primary/20 shadow-xs'
+								: 'border-hairline bg-card hover:border-hairline-strong hover:bg-canvas-sunken/60'
+						)}
+					>
+						<div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary shadow-xs">
+							<HugeiconsIcon icon={AiChat02Icon} size={22} strokeWidth={1.8} />
+						</div>
+						<div class="min-w-0 flex-1">
+							<div class="flex items-center justify-between">
+								<span class="text-sm font-bold {isAiActive ? 'text-primary' : 'text-ink'}">
+									{labels.ai ?? 'Sambung AI'}
+								</span>
+								<HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} class="text-mute" />
+							</div>
+							<p class="mt-0.5 text-xs text-mute truncate">
+								{labels.aiDesc ?? 'Guna ActJom dari Claude atau ChatGPT'}
+							</p>
+						</div>
+					</button>
+
+					<!-- 4. Tetapan (Settings) -->
 					<button
 						type="button"
 						onclick={() => handleNavigate('/dashboard/settings')}

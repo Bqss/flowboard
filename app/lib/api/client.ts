@@ -498,6 +498,21 @@ export type ApiMcpConfig = {
   mcpServers: Record<string, { url: string; headers: Record<string, string> }>;
 };
 
+export type ApiMcpAuthorizeCheck =
+  | { kind: 'error'; error: 'unknown_app' | 'invalid_redirect' }
+  | { kind: 'redirect'; redirectTo: string }
+  | { kind: 'consent'; app: { name: string; host: string }; canWrite: boolean };
+
+/** An app (ChatGPT, Claude, …) the person connected to ActJom over MCP. */
+export type ApiMcpConnection = {
+  id: string;
+  name: string;
+  host: string;
+  canWrite: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
 export type ApiSheetsConnection = {
   id: string;
   workspaceId: string;
@@ -934,6 +949,22 @@ export const api = {
 
   deleteUser: (id: string, fetchFn?: FetchLike) =>
     request<{ ok: boolean }>(`/users/${id}`, { method: 'DELETE', fetch: fetchFn }),
+
+  checkMcpAuthorize: (params: Record<string, string>, fetchFn?: FetchLike) =>
+    request<ApiMcpAuthorizeCheck>(`/mcp/authorize?${new URLSearchParams(params)}`, { fetch: fetchFn }),
+
+  decideMcpAuthorize: (params: Record<string, string>, allow: boolean, fetchFn?: FetchLike) =>
+    request<{ redirectTo: string }>('/mcp/authorize', {
+      method: 'POST',
+      body: JSON.stringify({ params, allow }),
+      fetch: fetchFn
+    }),
+
+  listMcpConnections: (fetchFn?: FetchLike) =>
+    request<{ url: string; connections: ApiMcpConnection[] }>('/mcp/connections', { fetch: fetchFn }),
+
+  removeMcpConnection: (connectionId: string, fetchFn?: FetchLike) =>
+    request<{ ok: true }>(`/mcp/connections/${connectionId}`, { method: 'DELETE', fetch: fetchFn }),
 
   changePassword: (body: { currentPassword: string; newPassword: string }, fetchFn?: FetchLike) =>
     request<{ ok: true }>('/auth/change-password', {

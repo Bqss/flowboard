@@ -225,7 +225,7 @@ export async function getApiKeyPromptHandler({
       allowedWorkflowIds: loaded.allowedWorkflowIds
     },
     workspaceId: params.workspaceId,
-    mcpPublicUrl: env.mcpPublicUrl
+    mcpUrl: env.mcpUrl
   });
   return { prompt };
 }
@@ -244,7 +244,7 @@ export async function getApiKeyConfigHandler({
   }
   const config = getApiKeyMcpConfig({
     label: loaded.row.label,
-    mcpPublicUrl: env.mcpPublicUrl,
+    mcpUrl: env.mcpUrl,
     apiKey: body.apiKey
   });
   return { config };

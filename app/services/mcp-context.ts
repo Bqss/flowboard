@@ -4,8 +4,8 @@
  * Produces two artifacts for an API key:
  * 1. `getApiKeyPromptContext` — a markdown prompt describing the workspace,
  *    allowed workflows, stages, and rules. Used by the "Copy prompt" UI action.
- * 2. `getApiKeyMcpConfig` — a JSON config object compatible with the standalone
- *    MCP server (Claude/Cursor style), with the API key as a placeholder.
+ * 2. `getApiKeyMcpConfig` — a JSON config object compatible with the MCP server
+ *    (Claude/Cursor style), with the API key as a placeholder.
  *
  * Both are regenerated from current DB state on every call.
  */
@@ -19,7 +19,7 @@ export type PromptContextInput = {
     allowedWorkflowIds: string[];
   };
   workspaceId: string;
-  mcpPublicUrl?: string;
+  mcpUrl: string;
 };
 
 const loadWorkspace = async (workspaceId: string) => {
@@ -161,19 +161,18 @@ export const getApiKeyPromptContext = async (input: PromptContextInput): Promise
  *
  * If `apiKey` is provided, it is embedded directly in the Authorization
  * header. Otherwise a placeholder (`<FLOWBOARD_MCP_API_KEY>`) is used.
- * The URL is configurable via `MCP_PUBLIC_URL` env or `mcpPublicUrl`.
+ * The URL is this app's own `/mcp` endpoint.
  */
 export const getApiKeyMcpConfig = (input: {
   label: string;
-  mcpPublicUrl?: string;
+  mcpUrl: string;
   apiKey?: string;
 }): Record<string, unknown> => {
-  const baseUrl = (input.mcpPublicUrl ?? 'http://localhost:3100').replace(/\/$/, '');
   const token = input.apiKey?.trim() || '<FLOWBOARD_MCP_API_KEY>';
   return {
     mcpServers: {
       flowboard: {
-        url: `${baseUrl}/mcp`,
+        url: input.mcpUrl,
         headers: {
           Authorization: `Bearer ${token}`
         }

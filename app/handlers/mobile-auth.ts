@@ -23,6 +23,7 @@ import {
   type MobileTokenPair
 } from '@services';
 import { uploadAvatar } from './auth';
+import { revokeAllMcpConnections } from '@services/mcp/oauth';
 import { logger } from '@services/logger';
 
 type DeviceInput = {
@@ -237,6 +238,7 @@ export async function changePassword({ user, body, set }: Ctx<{ currentPassword:
 
   await updatePassword(user.id, await hashPassword(body.newPassword));
   await revokeAllMobileSessions(user.id);
+  await revokeAllMcpConnections(user.id);
   const tokens = await createMobileSession(user.id);
   const response = await sessionPayload(user.id, tokens);
   return response ? { ok: true, ...response } : { ok: true };

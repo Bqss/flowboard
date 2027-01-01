@@ -239,6 +239,13 @@
       "when": 1795742060037,
       "tag": "0033_yellow_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798795294738,
+      "tag": "0034_colorful_puff_adder",
+      "breakpoints": true
     }
   ]
 }

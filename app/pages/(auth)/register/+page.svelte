@@ -6,6 +6,7 @@
   import { authCopy, localizeAuthError } from '$lib/i18n/auth.js';
   import { Link } from '$lib/components/atoms/index.js';
   import { RegisterForm } from '$lib/components/organisms/index.js';
+  import { withRedirect } from '$lib/safe-redirect.js';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -28,11 +29,10 @@
   async function handleSubmit(payload: { name: string; email: string; phone: string; password: string }) {
     error = undefined;
     loading = true;
-    const dest = !data.redirectTo || data.redirectTo === '/dashboard' ? '/dashboard/chat' : data.redirectTo;
     try {
       await api.register(payload);
       await invalidateAll();
-      await goto(dest);
+      await goto(data.redirectTo);
     } catch (err) {
       error = err instanceof ApiError ? localizeAuthError(err, copy.errors) : copy.errors.generic;
     } finally {
@@ -63,6 +63,6 @@
 >
   {#snippet footer()}
     {copy.footer.prompt}
-    <Link href="/login" class="font-semibold">{copy.footer.action}</Link>
+    <Link href={withRedirect('/login', data.redirectTo)} class="font-semibold">{copy.footer.action}</Link>
   {/snippet}
 </RegisterForm>

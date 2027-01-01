@@ -3,6 +3,7 @@
   import { page } from '$app/stores';
   import { authCopy } from '$lib/i18n/auth.js';
   import { isLocale, locale, locales, setLocale } from '$lib/i18n/index.js';
+  import { safeRedirect, withRedirect } from '$lib/safe-redirect.js';
   import { LanguageSwitcher } from '$lib/components/molecules/index.js';
   const localeOptions = $derived(locales.map((lang) => ({ code: lang.code, short: lang.short, label: copy.shell.language.options[lang.code] })));
   import { landingCopy } from '$lib/i18n/landing.js';
@@ -14,6 +15,9 @@
 
   const copy = $derived(authCopy[$locale]);
   const heroCopy = $derived(landingCopy[$locale].hero);
+  // Keep where the person was going, e.g. back to an app that asked them to sign in.
+  const redirectTo = $derived(safeRedirect($page.url.searchParams.get('redirect')));
+  const isConsent = $derived($page.url.pathname === '/oauth/authorize');
   const isRegister = $derived($page.url.pathname === '/register');
 
   const stageMarkers = [
@@ -107,12 +111,14 @@
         <div class="flex items-center gap-2 sm:gap-3 lg:ml-auto">
           {@render languageSwitcher()}
           <ThemeToggle size="sm" labels={copy.shell.theme} />
-          {#if isRegister}
-            <Button variant="secondary" size="sm" href="/login" class="hidden sm:inline-flex">
+          {#if isConsent}
+            <!-- Already signed in. -->
+          {:else if isRegister}
+            <Button variant="secondary" size="sm" href={withRedirect('/login', redirectTo)} class="hidden sm:inline-flex">
               {copy.shell.header.signIn}
             </Button>
           {:else}
-            <Button variant="primary" size="sm" href="/register" class="hidden sm:inline-flex">
+            <Button variant="primary" size="sm" href={withRedirect('/register', redirectTo)} class="hidden sm:inline-flex">
               {copy.shell.header.startFree}
             </Button>
           {/if}
