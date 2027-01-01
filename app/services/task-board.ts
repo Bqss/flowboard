@@ -20,7 +20,7 @@ import {
 } from '@db';
 import { createNotification } from '@services/notification';
 import { resolveTaskCommentNotificationRecipients } from './notification-targets';
-import { createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
+import { areWorkspaceMembers, createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
 
 export class TaskBoardError extends Error {
   constructor(
@@ -367,6 +367,12 @@ export const listBoards = async (
   }));
 };
 
+const ensureWorkspaceMembers = async (workspaceId: string, userIds: string[]) => {
+  if (!(await areWorkspaceMembers(workspaceId, userIds))) {
+    throw new TaskBoardError('People with access must be members of this workspace.', 'validation');
+  }
+};
+
 export const createBoard = async (
   workspaceId: string,
   input: {
@@ -385,6 +391,7 @@ export const createBoard = async (
     input
   );
   const allowedUserIds = input.allowedUserIds ?? [];
+  await ensureWorkspaceMembers(workspaceId, allowedUserIds);
   const labels =
     input.labels !== undefined
       ? input.labels.map((l) => l.trim()).filter(Boolean)
@@ -447,20 +454,22 @@ export const updateBoard = async (
     allowedUserIds?: string[];
   }
 ) => {
-  let workspaceMemberGroupId: string | null | undefined;
-  let workspaceMemberGroupIds: string[] | undefined;
-  if (input.workspaceMemberGroupId !== undefined || input.workspaceMemberGroupIds !== undefined) {
-    const [existing] = await db
-      .select({ workspaceId: taskBoards.workspaceId })
-      .from(taskBoards)
-      .where(eq(taskBoards.id, boardId))
-      .limit(1);
-    if (!existing) return null;
-    ({ workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
-      existing.workspaceId,
-      input
-    ));
-  }
+  const [existing] = await db
+    .select({ workspaceId: taskBoards.workspaceId, allowedUserIds: taskBoards.allowedUserIds })
+    .from(taskBoards)
+    .where(eq(taskBoards.id, boardId))
+    .limit(1);
+  if (!existing) return null;
+
+  // People who already had access may stay listed, so old settings can still be saved.
+  await ensureWorkspaceMembers(
+    existing.workspaceId,
+    (input.allowedUserIds ?? []).filter((id) => !existing.allowedUserIds.includes(id))
+  );
+  const { workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+    existing.workspaceId,
+    input
+  );
 
   const [board] = await db
     .update(taskBoards)

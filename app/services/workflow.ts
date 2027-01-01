@@ -12,10 +12,9 @@ import {
   users,
   workflows,
   workspaceMemberGroupMembers,
-  workspaceMemberGroups,
   type Workflow
 } from '@db';
-import { createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
+import { areWorkspaceMembers, createScopedChatConversation, sanitizeWorkspaceGroupSelection } from './workspace';
 import { findOrCreateCustomer, normalizeWa } from './customer';
 import { parseCustomerCsv, type ColumnMapping } from '../lib/csv';
 import { createNotification, hasRecentNotification, resolveNotifyTarget } from './notification';
@@ -70,47 +69,49 @@ export const canManageWorkflow = (
 
 export type WorkflowActor = { userId: string; role: 'owner' | 'admin' | 'member' };
 
-export const isWorkflowViewer = async (
-  workflow: Pick<Workflow, 'ownerId'> & {
-    workspaceMemberGroupId?: string | null;
-    workspaceMemberGroupIds?: string[] | null;
-    allowedUserIds?: string[] | null;
-  },
-  actor: WorkflowActor
-) => {
-  if (actor.role === 'owner' || workflow.ownerId === actor.userId) {
-    return true;
+type WorkflowAccess = Pick<
+  Workflow,
+  'ownerId' | 'workspaceMemberGroupId' | 'workspaceMemberGroupIds' | 'allowedUserIds'
+>;
+
+const workflowAccessColumns = {
+  ownerId: workflows.ownerId,
+  workspaceMemberGroupId: workflows.workspaceMemberGroupId,
+  workspaceMemberGroupIds: workflows.workspaceMemberGroupIds,
+  allowedUserIds: workflows.allowedUserIds
+};
+
+/** Who may open a workflow: its owner, the workspace owner, and the chosen people and groups, or everyone if none. */
+const workflowViewerCheck = async (actor: WorkflowActor) => {
+  const memberships =
+    actor.role === 'owner'
+      ? []
+      : await db
+          .select({ groupId: workspaceMemberGroupMembers.groupId })
+          .from(workspaceMemberGroupMembers)
+          .where(eq(workspaceMemberGroupMembers.userId, actor.userId));
+  const ownGroups = new Set(memberships.map(({ groupId }) => groupId));
+
+  return (workflow: WorkflowAccess) => {
+    if (actor.role === 'owner' || workflow.ownerId === actor.userId) return true;
+    const groups =
+      workflow.workspaceMemberGroupIds.length > 0
+        ? workflow.workspaceMemberGroupIds
+        : workflow.workspaceMemberGroupId
+          ? [workflow.workspaceMemberGroupId]
+          : [];
+    if (groups.length === 0 && workflow.allowedUserIds.length === 0) return true;
+    return workflow.allowedUserIds.includes(actor.userId) || groups.some((id) => ownGroups.has(id));
+  };
+};
+
+export const isWorkflowViewer = async (workflow: WorkflowAccess, actor: WorkflowActor) =>
+  (await workflowViewerCheck(actor))(workflow);
+
+const ensureWorkspaceMembers = async (workspaceId: string, userIds: Array<string | null | undefined>) => {
+  if (!(await areWorkspaceMembers(workspaceId, userIds))) {
+    throw new WorkflowError('Orang yang dipilih bukan anggota workspace ini.');
   }
-
-  const groupIds = (workflow.workspaceMemberGroupIds && workflow.workspaceMemberGroupIds.length > 0)
-    ? workflow.workspaceMemberGroupIds
-    : (workflow.workspaceMemberGroupId ? [workflow.workspaceMemberGroupId] : []);
-  const allowedUsers = workflow.allowedUserIds ?? [];
-
-  if (groupIds.length === 0 && allowedUsers.length === 0) {
-    return true;
-  }
-
-  if (allowedUsers.includes(actor.userId)) {
-    return true;
-  }
-
-  if (groupIds.length > 0) {
-    const [membership] = await db
-      .select({ id: workspaceMemberGroupMembers.id })
-      .from(workspaceMemberGroupMembers)
-      .where(
-        and(
-          inArray(workspaceMemberGroupMembers.groupId, groupIds),
-          eq(workspaceMemberGroupMembers.userId, actor.userId)
-        )
-      )
-      .limit(1);
-
-    return Boolean(membership);
-  }
-
-  return false;
 };
 
 export const listWorkflows = async (workspaceId: string, actor?: WorkflowActor) => {
@@ -142,35 +143,7 @@ export const listWorkflows = async (workspaceId: string, actor?: WorkflowActor) 
     .where(eq(workflows.workspaceId, workspaceId))
     .orderBy(asc(workflows.name));
 
-  if (!actor || actor.role === 'owner') {
-    return rows;
-  }
-
-  const userGroupMemberships = await db
-    .select({ groupId: workspaceMemberGroupMembers.groupId })
-    .from(workspaceMemberGroupMembers)
-    .innerJoin(
-      workspaceMemberGroups,
-      and(
-        eq(workspaceMemberGroups.id, workspaceMemberGroupMembers.groupId),
-        eq(workspaceMemberGroups.workspaceId, workspaceId)
-      )
-    )
-    .where(eq(workspaceMemberGroupMembers.userId, actor.userId));
-
-  const allowedGroupIds = new Set(userGroupMemberships.map((g) => g.groupId));
-
-  return rows.filter((row) => {
-    if (row.ownerId === actor.userId) return true;
-    const groupIds = (row.workspaceMemberGroupIds && row.workspaceMemberGroupIds.length > 0)
-      ? row.workspaceMemberGroupIds
-      : (row.workspaceMemberGroupId ? [row.workspaceMemberGroupId] : []);
-    const allowedUsers = row.allowedUserIds ?? [];
-
-    if (groupIds.length === 0 && allowedUsers.length === 0) return true;
-    if (allowedUsers.includes(actor.userId)) return true;
-    return groupIds.some((gId) => allowedGroupIds.has(gId));
-  });
+  return actor ? rows.filter(await workflowViewerCheck(actor)) : rows;
 };
 
 export const createWorkflow = async (
@@ -212,6 +185,12 @@ export const createWorkflow = async (
     input.defaultAssigneeId !== undefined
       ? input.defaultAssigneeId
       : (defaultAssigneeIds[0] ?? input.ownerId);
+  await ensureWorkspaceMembers(workspaceId, [
+    input.ownerId,
+    defaultAssigneeId,
+    ...defaultAssigneeIds,
+    ...allowedUserIds
+  ]);
   const labels =
     input.labels !== undefined
       ? input.labels.map((l) => l.trim()).filter(Boolean)
@@ -269,12 +248,16 @@ export const createWorkflowFromDraft = async (
   workspaceId: string,
   ownerId: string,
   draftInput: WorkflowDraft,
-  workspaceMemberGroupId?: string | null
+  requestedGroupId?: string | null
 ) => {
   const draft = normalizeWorkflowDraft(draftInput);
   if (draft.stages.length === 0) {
     throw new WorkflowError('Draft workflow harus punya minimal 1 stage.');
   }
+  const groups = await sanitizeWorkspaceGroupSelection(workspaceId, {
+    workspaceMemberGroupId: requestedGroupId ?? null
+  });
+  const workspaceMemberGroupId = groups.workspaceMemberGroupId ?? null;
 
   const [workflow] = await db
     .insert(workflows)
@@ -403,20 +386,30 @@ export const updateWorkflow = async (
     closureBy?: 'initiator' | 'assignee';
   }
 ) => {
-  let workspaceMemberGroupId: string | null | undefined;
-  let workspaceMemberGroupIds: string[] | undefined;
-  if (input.workspaceMemberGroupId !== undefined || input.workspaceMemberGroupIds !== undefined) {
-    const [existing] = await db
-      .select({ workspaceId: workflows.workspaceId })
-      .from(workflows)
-      .where(eq(workflows.id, workflowId))
-      .limit(1);
-    if (!existing) return null;
-    ({ workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
-      existing.workspaceId,
-      input
-    ));
-  }
+  const [existing] = await db.select().from(workflows).where(eq(workflows.id, workflowId)).limit(1);
+  if (!existing) return null;
+
+  // People who were already on the workflow may stay, so old settings can still be saved.
+  const current = new Set([
+    existing.ownerId,
+    existing.defaultAssigneeId,
+    ...existing.defaultAssigneeIds,
+    ...existing.allowedUserIds
+  ]);
+  await ensureWorkspaceMembers(
+    existing.workspaceId,
+    [
+      input.ownerId,
+      input.defaultAssigneeId,
+      ...(input.defaultAssigneeIds ?? []),
+      ...(input.allowedUserIds ?? [])
+    ].filter((id) => id && !current.has(id))
+  );
+
+  const { workspaceMemberGroupId, workspaceMemberGroupIds } = await sanitizeWorkspaceGroupSelection(
+    existing.workspaceId,
+    input
+  );
 
   let defaultAssigneeIds = input.defaultAssigneeIds;
   let defaultAssigneeId = input.defaultAssigneeId;
@@ -636,6 +629,7 @@ export const createChecklistTemplate = async (
 ) => createChecklistTemplateItem(stageId, input);
 
 export const updateChecklistTemplate = async (
+  stageId: string,
   templateId: string,
   input: { label?: string; required?: boolean; deadlineHours?: number | null; position?: number }
 ) => {
@@ -647,7 +641,7 @@ export const updateChecklistTemplate = async (
       ...(input.deadlineHours !== undefined ? { deadlineHours: input.deadlineHours } : {}),
       ...(input.position !== undefined ? { position: input.position } : {})
     })
-    .where(eq(checklistTemplates.id, templateId))
+    .where(and(eq(checklistTemplates.id, templateId), eq(checklistTemplates.stageId, stageId)))
     .returning();
 
   if (template) {
@@ -726,6 +720,8 @@ export const createCard = async (
     throw new WorkflowError('Workflow has no stages.');
   }
 
+  await ensureWorkspaceMembers(workflow.workspaceId, [input.assigneeId]);
+
   const customer = await findOrCreateCustomer(workflow.workspaceId, {
     name: input.name,
     wa: input.wa,
@@ -775,12 +771,13 @@ export const createCard = async (
 };
 
 export const updateCardAssignee = async (
-  workflowId: string,
+  workflow: Pick<Workflow, 'id' | 'workspaceId'>,
   cardId: string,
   assigneeId: string | null
 ) => {
-  const card = await getCardInWorkflow(workflowId, cardId);
+  const card = await getCardInWorkflow(workflow.id, cardId);
   if (!card) throw new WorkflowError('Card not found.', 'not_found');
+  await ensureWorkspaceMembers(workflow.workspaceId, [assigneeId]);
 
   const [updated] = await db
     .update(cards)
@@ -1186,8 +1183,7 @@ export const listWaitingActionCards = async (workspaceId: string, actor?: Workfl
       cardId: cards.id,
       workflowId: workflows.id,
       workflowName: workflows.name,
-      workflowOwnerId: workflows.ownerId,
-      workflowGroupId: workflows.workspaceMemberGroupId,
+      access: workflowAccessColumns,
       customerName: customers.name,
       customerWa: customers.wa,
       stageName: stages.name,
@@ -1211,31 +1207,8 @@ export const listWaitingActionCards = async (workspaceId: string, actor?: Workfl
     )
     .orderBy(asc(cards.updatedAt));
 
-  let visibleRows = rows;
-  if (actor && actor.role !== 'owner') {
-    const userGroupMemberships = await db
-      .select({ groupId: workspaceMemberGroupMembers.groupId })
-      .from(workspaceMemberGroupMembers)
-      .innerJoin(
-        workspaceMemberGroups,
-        and(
-          eq(workspaceMemberGroups.id, workspaceMemberGroupMembers.groupId),
-          eq(workspaceMemberGroups.workspaceId, workspaceId)
-        )
-      )
-      .where(eq(workspaceMemberGroupMembers.userId, actor.userId));
-
-    const allowedGroupIds = new Set(userGroupMemberships.map((g) => g.groupId));
-
-    visibleRows = rows.filter(
-      (row) =>
-        !row.workflowGroupId ||
-        row.workflowOwnerId === actor.userId ||
-        allowedGroupIds.has(row.workflowGroupId)
-    );
-  }
-
-  return visibleRows.map(({ workflowOwnerId, workflowGroupId, ...card }) => card);
+  const canView = actor ? await workflowViewerCheck(actor) : () => true;
+  return rows.filter((row) => canView(row.access)).map(({ access, ...card }) => card);
 };
 
 export const bulkReassignCards = async (
@@ -1250,8 +1223,7 @@ export const bulkReassignCards = async (
     .select({
       cardId: cards.id,
       workflowId: cards.workflowId,
-      workflowOwnerId: workflows.ownerId,
-      workflowGroupId: workflows.workspaceMemberGroupId
+      access: workflowAccessColumns
     })
     .from(cards)
     .innerJoin(workflows, eq(cards.workflowId, workflows.id))
@@ -1261,32 +1233,11 @@ export const bulkReassignCards = async (
     throw new WorkflowError('Beberapa card tidak valid untuk workspace ini.');
   }
 
-  if (actor && actor.role !== 'owner') {
-    const userGroupMemberships = await db
-      .select({ groupId: workspaceMemberGroupMembers.groupId })
-      .from(workspaceMemberGroupMembers)
-      .innerJoin(
-        workspaceMemberGroups,
-        and(
-          eq(workspaceMemberGroups.id, workspaceMemberGroupMembers.groupId),
-          eq(workspaceMemberGroups.workspaceId, workspaceId)
-        )
-      )
-      .where(eq(workspaceMemberGroupMembers.userId, actor.userId));
-
-    const allowedGroupIds = new Set(userGroupMemberships.map((g) => g.groupId));
-
-    const unauthorized = rows.some(
-      (row) =>
-        row.workflowGroupId &&
-        row.workflowOwnerId !== actor.userId &&
-        !allowedGroupIds.has(row.workflowGroupId)
-    );
-
-    if (unauthorized) {
-      throw new WorkflowError('Akses ditolak ke alur kerja kad ini.', 'forbidden');
-    }
+  const canView = actor ? await workflowViewerCheck(actor) : () => true;
+  if (!rows.every((row) => canView(row.access))) {
+    throw new WorkflowError('Akses ditolak ke alur kerja kad ini.', 'forbidden');
   }
+  await ensureWorkspaceMembers(workspaceId, [assigneeId]);
 
   await db
     .update(cards)
@@ -1515,28 +1466,7 @@ export const getDashboardStats = async (
         .where(and(eq(workflows.workspaceId, workspaceId), eq(workflows.id, workflowId)))
     : await db.select().from(workflows).where(eq(workflows.workspaceId, workspaceId));
 
-  if (actor && actor.role !== 'owner') {
-    const userGroupMemberships = await db
-      .select({ groupId: workspaceMemberGroupMembers.groupId })
-      .from(workspaceMemberGroupMembers)
-      .innerJoin(
-        workspaceMemberGroups,
-        and(
-          eq(workspaceMemberGroups.id, workspaceMemberGroupMembers.groupId),
-          eq(workspaceMemberGroups.workspaceId, workspaceId)
-        )
-      )
-      .where(eq(workspaceMemberGroupMembers.userId, actor.userId));
-
-    const allowedGroupIds = new Set(userGroupMemberships.map((g) => g.groupId));
-
-    workflowRows = workflowRows.filter(
-      (wf) =>
-        !wf.workspaceMemberGroupId ||
-        wf.ownerId === actor.userId ||
-        allowedGroupIds.has(wf.workspaceMemberGroupId)
-    );
-  }
+  if (actor) workflowRows = workflowRows.filter(await workflowViewerCheck(actor));
 
   let pending = 0;
   let progress = 0;

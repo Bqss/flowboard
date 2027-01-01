@@ -661,6 +661,17 @@ export const deleteWorkspaceMemberGroup = async (workspaceId: string, groupId: s
   return true;
 };
 
+/** Whether every given person is a member of the workspace. Empty values are ignored. */
+export const areWorkspaceMembers = async (workspaceId: string, userIds: Array<string | null | undefined>) => {
+  const wanted = [...new Set(userIds.filter((id): id is string => Boolean(id)).map((id) => id.toLowerCase()))];
+  if (wanted.length === 0) return true;
+  const rows = await db
+    .select({ userId: workspaceMembers.userId })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), inArray(workspaceMembers.userId, wanted)));
+  return rows.length === wanted.length;
+};
+
 /**
  * Filters group IDs to those that currently exist in the workspace and keeps
  * `workspaceMemberGroupId` and `workspaceMemberGroupIds` in sync so stale
