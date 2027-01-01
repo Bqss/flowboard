@@ -27,10 +27,12 @@
   async function handleSubmit({ email: e, password: p }: { email: string; password: string; remember: boolean }) {
     error = undefined;
     loading = true;
+    // `data` is gone once invalidateAll() sees the new session and leaves this page.
+    const { redirectTo } = data;
     try {
       await api.login({ email: e, password: p });
       await invalidateAll();
-      await goto(data.redirectTo);
+      await goto(redirectTo);
     } catch (err) {
       error = err instanceof ApiError ? localizeAuthError(err, copy.errors) : copy.errors.generic;
     } finally {
