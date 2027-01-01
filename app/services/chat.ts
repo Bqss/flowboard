@@ -2559,7 +2559,8 @@ export const sendBuzz = async (
         createdById: tasks.createdById
       })
       .from(tasks)
-      .where(eq(tasks.id, input.taskId))
+      .innerJoin(taskBoards, eq(tasks.boardId, taskBoards.id))
+      .where(and(eq(tasks.id, input.taskId), eq(taskBoards.workspaceId, workspaceId)))
       .limit(1);
 
     if (!task || !(await checkContextAccess(workspaceId, 'taskboard', task.boardId, null, userId))) {

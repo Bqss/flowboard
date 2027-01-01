@@ -4,7 +4,7 @@
 
 ## Stats
 - Files indexed: 367
-- Total lines: 81748
+- Total lines: 81755
 
 ## File Tree
 
@@ -282,7 +282,7 @@
 - `app/services/api-keys.ts` (369L) — hashApiKey, verifyApiKey, getKeyPrefix, generateApiKey, defaultToolsForScope
 - `app/services/auth.ts` (128L) — accountSessionCookieName, sessionCookieOptions, setSessionCookies, hashPassword, verifyPassword
 - `app/services/billing.ts` (566L) — assertCheck, listActivePlans, listAllPlans, getPlan, getPlanBySlug
-- `app/services/chat.ts` (2720L) — checkContextAccess, syncContextParticipants, markDelivered, markDeliveredForUser, listConversations
+- `app/services/chat.ts` (2721L) — checkContextAccess, syncContextParticipants, markDelivered, markDeliveredForUser, listConversations
 - `app/services/chatInbox.ts` (25L) — mergeWorkspaceConversations, ChatInboxWorkspace
 - `app/services/chatSocket.ts` (298L) — getOnlineUserIds, isUserOnline, broadcastToWorkspace, subscribe, unsubscribe
 - `app/services/checklist-group.ts` (592L) — listChecklistTemplateGroups, listCardChecklistGroups, copyChecklistGroupsToCard, ensureCardChecklistGroups, hasIncompleteGatedGroup
@@ -372,6 +372,6 @@
 - `test/services/checklist-group.test.ts` (81L)
 - `test/services/google-sheets.test.ts` (102L)
 - `test/services/workflow-access.test.ts` (253L)
-- `test/services/workspace-scope.test.ts` (237L)
+- `test/services/workspace-scope.test.ts` (243L)
 - `test/web-push-endpoints.test.ts` (19L)
 - `vite.config.ts` (198L) — defineConfig
