@@ -32,10 +32,11 @@ jobs:
       - name: Svelte Check & Typecheck
         run: bun run check
 
-      - name: MCP tests
+      - name: MCP and sign-in tests
         run: |
           bun test test/mcp/oauth-rules.test.ts test/mcp/tools.test.ts
           bun test test/mcp/flow.test.ts
+          bun test test/auth/mobile-auth.test.ts
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/actjom_test
 

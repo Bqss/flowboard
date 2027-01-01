@@ -69,6 +69,7 @@ export {
   getGoogleAuthUrl,
   exchangeCodeForTokens,
   getGoogleUserInfo,
+  getMobileGoogleUserInfo,
   googleLoginOrCreate
 } from './oauth';
 

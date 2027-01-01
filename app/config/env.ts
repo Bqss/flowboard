@@ -56,6 +56,11 @@ export const env = {
   ,
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  /** Client ids of the native apps, comma separated. The web client id is always accepted. */
+  googleMobileClientIds: (process.env.GOOGLE_MOBILE_CLIENT_IDS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean),
   googleRedirectUri:
     process.env.GOOGLE_REDIRECT_URI ??
     `http://localhost:${process.env.PORT ?? 3000}/api/auth/google/callback`,

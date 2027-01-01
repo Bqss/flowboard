@@ -8,7 +8,7 @@ import {
   createMobileSession,
   getBearerToken,
   getActiveWorkspaceContext,
-  getGoogleUserInfo,
+  getMobileGoogleUserInfo,
   googleLoginOrCreate,
   hashPassword,
   revokeAllMobileSessions,
@@ -135,7 +135,7 @@ export async function google({ body, set }: Ctx<GoogleBody>) {
   }
 
   try {
-    const info = await getGoogleUserInfo(body.accessToken);
+    const info = await getMobileGoogleUserInfo(body.accessToken);
     if (!info.email_verified) {
       set.status = 403;
       return { error: 'Google email is not verified' };
@@ -198,21 +198,20 @@ export async function listAccounts({ user, set }: Ctx) {
   };
 }
 
+/**
+ * The caller only proves who they are now, so this renews their own session and
+ * nothing else. Another account needs its own login, or its own refresh token
+ * through `/refresh`. 403 rather than 401: the current session is still good.
+ */
 export async function switchAccount({ user, body, set }: Ctx<{ userId: string }>) {
   if (!user) return unauthorized(set);
-  const [target] = await db.select().from(users).where(eq(users.id, body.userId)).limit(1);
-  if (!target) {
-    set.status = 404;
-    return { error: 'Account not found' };
+  if (body.userId !== user.id) {
+    logger.logSecurity('mobile_account_switch_refused', { userId: user.id });
+    set.status = 403;
+    return { error: 'Sign in again to use this account.' };
   }
-  const tokens = await createMobileSession(target.id);
-  const response = await sessionPayload(target.id, tokens);
-  if (!response) {
-    set.status = 500;
-    return { error: 'Could not switch account' };
-  }
-  logger.logAuth('mobile_account_switched', { fromUserId: user.id, toUserId: target.id });
-  return response;
+  const response = await sessionPayload(user.id, await createMobileSession(user.id));
+  return response ?? unauthorized(set);
 }
 
 export async function updateProfile({ user, body, set }: Ctx<UpdateProfileBody>) {
