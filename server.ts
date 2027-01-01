@@ -17,6 +17,7 @@ import { env } from '@config/env';
 import { getUserByMobileAccessToken } from '@services/mobile-auth';
 import { getUserBySession } from '@services/auth';
 import { startScheduler } from '@services/scheduler';
+import { handleMcpHttp } from '@services/mcp/server';
 import { getMembership } from '@services/workspace';
 import { subscribe, unsubscribe, handleClientMessage, type ChatSocket } from '@services/chatSocket';
 
@@ -72,6 +73,9 @@ const server = Bun.serve<{
       }
       return new Response('Upgrade failed', { status: 400 });
     }
+
+    const mcpResponse = await handleMcpHttp(request, (inner) => api.handle(inner));
+    if (mcpResponse) return mcpResponse;
 
     if (pathname.startsWith('/api')) {
       return api.handle(request);

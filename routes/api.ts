@@ -14,6 +14,7 @@ import { createWajomRoutes } from './wajom';
 import { createOnboardingRoutes } from './onboarding';
 import { createAdminRoutes } from './admin';
 import { createMobileRoutes } from './mobile';
+import { createMcpRoutes } from './mcp';
 
 /**
  * The API surface. `createApiApp()` provides the `/api` prefix plus shared
@@ -36,6 +37,7 @@ export const buildApi = () =>
     .use(createOnboardingRoutes())
     .use(createAdminRoutes())
     .use(createMobileRoutes())
+    .use(createMcpRoutes());
 
 export type Api = ReturnType<typeof buildApi>;
 

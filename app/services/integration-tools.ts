@@ -3,11 +3,11 @@
  * and input schemas. Shared between:
  * - app/services/integration.ts (tool dispatcher / business logic)
  * - app/services/api-keys.ts (default tools per scope)
- * - mcp/server.ts (MCP Streamable HTTP server)
+ * - app/services/mcp/server.ts (MCP server, for API key clients)
  * - app/services/mcp-guard.ts (scope guard)
  *
- * Keep this file free of database/service imports so it can be imported
- * by the standalone MCP server without pulling in the full app runtime.
+ * Keep this file free of database/service imports so it can be
+ * imported without pulling in the full app runtime.
  */
 
 export const MCP_TOOL_NAMES = [

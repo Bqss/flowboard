@@ -881,3 +881,27 @@ export const TaskBoardAttachmentParam = t.Object({
   taskId: t.String({ format: 'uuid' }),
   attachmentId: t.String({ format: 'uuid' })
 });
+
+/* --------------------------------------------------------------- MCP sign-in */
+
+const OAuthValue = t.Optional(t.String({ maxLength: 2000 }));
+
+export const McpAuthorizeParams = t.Object({
+  client_id: OAuthValue,
+  redirect_uri: OAuthValue,
+  response_type: OAuthValue,
+  code_challenge: OAuthValue,
+  code_challenge_method: OAuthValue,
+  scope: OAuthValue,
+  state: OAuthValue,
+  resource: OAuthValue
+});
+
+export const McpDecisionSchema = t.Object({
+  params: McpAuthorizeParams,
+  allow: t.Boolean()
+});
+
+export const McpConnectionParam = t.Object({
+  connectionId: t.String({ format: 'uuid' })
+});

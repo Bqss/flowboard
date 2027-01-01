@@ -30,6 +30,7 @@
   let isAuth = $derived(
     $page.url.pathname === '/login' ||
       $page.url.pathname === '/register' ||
+      $page.url.pathname === '/oauth/authorize' ||
       $page.url.pathname.startsWith('/invite/')
   );
 

@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
 import { env } from '../config/env';
-import { getBearerToken, getUserByMobileAccessToken, getUserBySession } from '../services';
+import { resolveRequestUser } from '../services/request-actor';
 
 /**
  * Auth middlewares as composable Elysia plugins.
@@ -18,13 +18,7 @@ const resolveUser = ({
 }: {
   cookie: Record<string, { value?: unknown }>;
   request: Request;
-}) => {
-  const bearerToken = getBearerToken(request);
-  if (bearerToken) return getUserByMobileAccessToken(bearerToken);
-
-  const sessionId = cookie[env.sessionCookie]?.value as string | undefined;
-  return getUserBySession(sessionId);
-};
+}) => resolveRequestUser(request, cookie[env.sessionCookie]?.value as string | undefined);
 
 export const createWithUser = () =>
   new Elysia().derive({ as: 'scoped' }, async (ctx) => ({ user: await resolveUser(ctx) }));

@@ -390,5 +390,5 @@ export async function manualSync({
   }
 
   console.log(`[sheets-sync] manual sync — ${conn.name} (${params.connectionId})`);
-   const result = await syncConnection(params.connectionId);
+  return { result: await syncConnection(params.connectionId) };
 }

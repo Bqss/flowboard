@@ -2,7 +2,7 @@
   import { api, ApiError, type ApiWajomConnection, type ApiWajomJob, type ApiMcpApiKey, type ApiMcpScopeMode, type ApiWorkflow, type ApiSheetsConnection } from '$lib/api/client';
   import { dashboardIntlLocale, dashboardText } from '$lib/i18n/dashboard.js';
   import { locale } from '$lib/i18n/index.js';
-  import { Badge, Button, Checkbox, Input, Skeleton } from '$lib/components/atoms/index.js';
+  import { Badge, Button, Checkbox, Input, Link, Skeleton } from '$lib/components/atoms/index.js';
   import { Breadcrumb, FormField } from '$lib/components/molecules/index.js';
   import { Dialog } from '$lib/components/organisms/index.js';
   import { HugeiconsIcon } from '@hugeicons/svelte';
@@ -791,6 +791,10 @@
       <div class="flex-1">
         <h2 class="ds-section-title text-ink">{tr('integrations.apiKeysTitle')}</h2>
         <p class="text-sm font-normal leading-relaxed text-mute mt-1">{tr('integrations.apiKeysDescription')}</p>
+        <p class="text-sm font-normal leading-relaxed text-mute mt-1">
+          {tr('integrations.apiKeysOauthHint')}
+          <Link href="/dashboard/settings/ai">{tr('connectAi.openGuide')}</Link>
+        </p>
       </div>
       {#if canManage && !apiKeysLoading}
         <Button variant="primary" size="sm" onclick={openApiKeyModal} data-onboarding="generate-api-key">

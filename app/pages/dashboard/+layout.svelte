@@ -35,6 +35,7 @@
     CreditCardIcon,
     GiftIcon,
     Plug02Icon,
+    AiChat02Icon,
     InformationCircleIcon,
     Menu01Icon,
     SquareDashedKanbanIcon,
@@ -441,6 +442,7 @@
     if (path.startsWith('/dashboard/boards')) return 'Taskboard';
     if (path.startsWith('/dashboard/members')) return tr('nav.members') || 'Ahli';
     if (path.startsWith('/dashboard/settings/integrations')) return tr('nav.integrations') || 'Integrasi';
+    if (path.startsWith('/dashboard/settings/ai')) return tr('nav.ai');
     if (path.startsWith('/dashboard/settings')) return tr('nav.settings') || 'Tetapan';
     if (path.startsWith('/dashboard/admin')) return tr('nav.admin') || 'Pentadbiran';
     return tr('nav.dashboard') || 'Papan Pemuka';
@@ -453,6 +455,7 @@
     if (path.startsWith('/dashboard/boards')) return 'Pengurusan tugasan';
     if (path.startsWith('/dashboard/members')) return 'Ahli ruang kerja';
     if (path.startsWith('/dashboard/settings/integrations')) return 'WhatsApp & sambungan luaran';
+    if (path.startsWith('/dashboard/settings/ai')) return 'Claude & ChatGPT';
     if (path.startsWith('/dashboard/settings')) return 'Profil & keselamatan';
     if (path.startsWith('/dashboard/admin')) return 'Panel pentadbir';
     return data.workspace?.name ?? 'actjom';
@@ -490,6 +493,12 @@
   });
 
   const settingsItems = $derived([
+    {
+      href: '/dashboard/settings/ai',
+      label: tr('nav.ai'),
+      active: $page.url.pathname.startsWith('/dashboard/settings/ai'),
+      icon: aiIcon
+    },
     {
       href: '/dashboard/settings/integrations',
       label: tr('nav.integrations'),
@@ -1166,6 +1175,9 @@
 {#snippet integrationsIcon()}
   <HugeiconsIcon icon={Plug02Icon} size={20} strokeWidth={1.8} />
 {/snippet}
+{#snippet aiIcon()}
+  <HugeiconsIcon icon={AiChat02Icon} size={20} strokeWidth={1.8} />
+{/snippet}
 {#snippet designIcon()}
   <HugeiconsIcon icon={Layers01Icon} size={20} strokeWidth={1.8} />
 {/snippet}
@@ -1486,6 +1498,8 @@
       menuTitle: tr('nav.menu') || 'Menu Utama',
       members: tr('nav.members') || 'Ahli',
       integrations: tr('nav.integrations') || 'Integrasi',
+      ai: tr('nav.ai'),
+      aiDesc: tr('connectAi.settingsHint'),
       settings: tr('nav.settings') || 'Tetapan',
       signOut: tr('shell.signOut') || 'Log Keluar',
       addWorkspace: tr('shell.addWorkspace') || 'Cipta baharu',

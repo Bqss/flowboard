@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { env } from '@config/env';
 import { db, workspaces } from '@db';
 import { getMembership } from '@services/workspace';
-import { getBearerToken, getUserByMobileAccessToken, getUserBySession } from '@services';
+import { resolveRequestUser } from '@services/request-actor';
 
 export const resolveWorkspaceMember = async (
   cookie: Record<string, { value?: unknown }>,
@@ -14,10 +14,10 @@ export const resolveWorkspaceMember = async (
     return { workspace: null, membership: null, user: null };
   }
 
-  const bearerToken = request ? getBearerToken(request) : undefined;
-  const user = bearerToken
-    ? await getUserByMobileAccessToken(bearerToken)
-    : await getUserBySession(cookie[env.sessionCookie]?.value as string | undefined);
+  const user = await resolveRequestUser(
+    request,
+    cookie[env.sessionCookie]?.value as string | undefined
+  );
   if (!user) {
     return { workspace: null, membership: null, user: null };
   }
