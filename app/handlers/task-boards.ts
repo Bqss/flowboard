@@ -201,16 +201,22 @@ export async function create({
     return { error: 'Forbidden' };
   }
 
-  const { board, columns } = await createBoard(workspace.id, {
-    name: body.name,
-    description: body.description,
-    label: body.label,
-    labels: body.labels,
-    workspaceMemberGroupId: body.workspaceMemberGroupId,
-    workspaceMemberGroupIds: body.workspaceMemberGroupIds,
-    allowedUserIds: body.allowedUserIds,
-    ownerId: user.id
-  });
+  let created: Awaited<ReturnType<typeof createBoard>>;
+  try {
+    created = await createBoard(workspace.id, {
+      name: body.name,
+      description: body.description,
+      label: body.label,
+      labels: body.labels,
+      workspaceMemberGroupId: body.workspaceMemberGroupId,
+      workspaceMemberGroupIds: body.workspaceMemberGroupIds,
+      allowedUserIds: body.allowedUserIds,
+      ownerId: user.id
+    });
+  } catch (error) {
+    return handleTaskBoardError(error, set);
+  }
+  const { board, columns } = created;
 
   return {
     board: {
@@ -270,8 +276,11 @@ export async function update({
   const denied = requireManager(user, membership, board, set);
   if (denied) return denied;
 
-  const updated = await updateBoard(board.id, body);
-  return { board: updated };
+  try {
+    return { board: await updateBoard(board.id, body) };
+  } catch (error) {
+    return handleTaskBoardError(error, set);
+  }
 }
 
 export async function remove({ user, board, membership, set }: BoardCtx<unknown, BoardParams>) {

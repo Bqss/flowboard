@@ -247,25 +247,31 @@ export async function create({
     return { error: 'Forbidden' };
   }
 
-  const { workflow, stages: createdStages } = await createWorkflow(workspace.id, {
-    name: body.name,
-    description: body.description,
-    label: body.label,
-    labels: body.labels,
-    workspaceMemberGroupId: body.workspaceMemberGroupId,
-    workspaceMemberGroupIds: body.workspaceMemberGroupIds,
-    allowedUserIds: body.allowedUserIds,
-    ownerId: body.ownerId ?? user.id,
-    defaultAssigneeId: body.defaultAssigneeId,
-    defaultAssigneeIds: body.defaultAssigneeIds,
-    urgency: body.urgency,
-    deadlineValue: body.deadlineValue,
-    deadlineUnit: body.deadlineUnit,
-    reminderBeforeValue: body.reminderBeforeValue,
-    reminderBeforeUnit: body.reminderBeforeUnit,
-    repeatRule: body.repeatRule,
-    closureBy: body.closureBy
-  });
+  let created: Awaited<ReturnType<typeof createWorkflow>>;
+  try {
+    created = await createWorkflow(workspace.id, {
+      name: body.name,
+      description: body.description,
+      label: body.label,
+      labels: body.labels,
+      workspaceMemberGroupId: body.workspaceMemberGroupId,
+      workspaceMemberGroupIds: body.workspaceMemberGroupIds,
+      allowedUserIds: body.allowedUserIds,
+      ownerId: body.ownerId ?? user.id,
+      defaultAssigneeId: body.defaultAssigneeId,
+      defaultAssigneeIds: body.defaultAssigneeIds,
+      urgency: body.urgency,
+      deadlineValue: body.deadlineValue,
+      deadlineUnit: body.deadlineUnit,
+      reminderBeforeValue: body.reminderBeforeValue,
+      reminderBeforeUnit: body.reminderBeforeUnit,
+      repeatRule: body.repeatRule,
+      closureBy: body.closureBy
+    });
+  } catch (error) {
+    return handleWorkflowError(error, set);
+  }
+  const { workflow, stages: createdStages } = created;
 
   return {
     workflow: {
@@ -369,8 +375,12 @@ export async function update({
   const denied = requireManager(user, membership, workflow, set);
   if (denied) return denied;
 
-  const updated = await updateWorkflow(workflow.id, body);
-  return { workflow: updated };
+  try {
+    const updated = await updateWorkflow(workflow.id, body);
+    return { workflow: updated };
+  } catch (error) {
+    return handleWorkflowError(error, set);
+  }
 }
 
 export async function remove({
@@ -598,8 +608,8 @@ export async function updateTemplate({
     return { error: 'Stage not found' };
   }
 
-  const template = await updateChecklistTemplate(params.templateId, body);
-  if (!template || template.stageId !== stage.id) {
+  const template = await updateChecklistTemplate(stage.id, params.templateId, body);
+  if (!template) {
     set.status = 404;
     return { error: 'Template not found' };
   }
@@ -743,7 +753,7 @@ export async function updateAssignee({
   }
 
   try {
-    const card = await updateCardAssignee(workflow.id, params.cardId, body.assigneeId);
+    const card = await updateCardAssignee(workflow, params.cardId, body.assigneeId);
     return { card };
   } catch (error) {
     return handleWorkflowError(error, set);

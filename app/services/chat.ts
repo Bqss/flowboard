@@ -14,7 +14,7 @@ import {
   taskBoards,
   workflows
 } from '@db';
-import { createWorkspaceMemberGroup, listWorkspacesForUser } from '@services/workspace';
+import { areWorkspaceMembers, createWorkspaceMemberGroup, listWorkspacesForUser } from '@services/workspace';
 import { broadcastToUsers, type ChatSocketEvent } from './chatSocket';
 import { createNotification } from '@services/notification';
 import { mergeWorkspaceConversations, type ChatInboxWorkspace } from './chatInbox';
@@ -1826,18 +1826,17 @@ export const sendMessage = async (
   // Link attachments to this message
   let linkedAttachments: SendMessageResult['attachments'] = [];
   if (attachmentIds && attachmentIds.length > 0) {
-    await db
+    const rows = await db
       .update(chatAttachments)
       .set({ messageId: message.id })
       .where(
         and(
-          sql`${chatAttachments.id} = ANY(${sql.raw(`ARRAY['${attachmentIds.join("','")}']::uuid[]`)})`,
+          inArray(chatAttachments.id, attachmentIds),
           eq(chatAttachments.uploaderId, userId),
           eq(chatAttachments.conversationId, conversationId)
         )
-      );
-    const rows = await db
-      .select({
+      )
+      .returning({
         id: chatAttachments.id,
         fileName: chatAttachments.fileName,
         filePath: chatAttachments.filePath,
@@ -1845,9 +1844,7 @@ export const sendMessage = async (
         fileSize: chatAttachments.fileSize,
         width: chatAttachments.width,
         height: chatAttachments.height
-      })
-      .from(chatAttachments)
-      .where(sql`${chatAttachments.id} = ANY(${sql.raw(`ARRAY['${attachmentIds.join("','")}']::uuid[]`)})`);
+      });
     linkedAttachments = rows.map((r) => ({ ...r, width: r.width, height: r.height }));
   }
 
@@ -2064,7 +2061,8 @@ export const forwardMessage = async (
   targetConversationIds: string[],
   userId: string
 ): Promise<{ ok: boolean; count: number; error?: string }> => {
-  const sourcePart = await assertParticipant(sourceConversationId, userId);
+  const source = await getConversation(workspaceId, sourceConversationId);
+  const sourcePart = source && (await assertParticipant(sourceConversationId, userId));
   if (!sourcePart) return { ok: false, count: 0, error: 'Akses ke percakapan asal ditolak' };
 
   const [sourceMessage] = await db
@@ -2102,15 +2100,11 @@ export const forwardMessage = async (
   let forwardedCount = 0;
 
   for (const targetConvId of targetConversationIds) {
-    const targetPart = await assertParticipant(targetConvId, userId);
+    const targetConv = await getConversation(workspaceId, targetConvId);
+    const targetPart = targetConv && (await assertParticipant(targetConvId, userId));
     if (!targetPart) continue;
 
-    const [targetConv] = await db
-      .select({ contextType: chatConversations.contextType })
-      .from(chatConversations)
-      .where(eq(chatConversations.id, targetConvId))
-      .limit(1);
-    if (targetConv?.contextType === 'taskboard' || targetConv?.contextType === 'workflow') {
+    if (targetConv.contextType === 'taskboard' || targetConv.contextType === 'workflow') {
       await syncContextParticipants(targetConvId);
     }
 
@@ -2568,7 +2562,7 @@ export const sendBuzz = async (
       .where(eq(tasks.id, input.taskId))
       .limit(1);
 
-    if (!task) {
+    if (!task || !(await checkContextAccess(workspaceId, 'taskboard', task.boardId, null, userId))) {
       return { success: false, error: 'Tugasan tidak dijumpai' };
     }
 
@@ -2579,6 +2573,10 @@ export const sendBuzz = async (
 
     if (targetUserId === userId) {
       return { success: false, error: 'Anda tidak boleh menghantar buzz kepada diri sendiri' };
+    }
+
+    if (!(await checkContextAccess(workspaceId, 'taskboard', task.boardId, null, targetUserId))) {
+      return { success: false, error: 'Orang ini tidak mempunyai akses kepada tugasan ini' };
     }
 
     // Broadcast instant buzz event to assignee
@@ -2618,6 +2616,9 @@ export const sendBuzz = async (
   if (input.targetUserId) {
     if (input.targetUserId === userId) {
       return { success: false, error: 'Anda tidak boleh menghantar buzz kepada diri sendiri' };
+    }
+    if (!(await areWorkspaceMembers(workspaceId, [input.targetUserId]))) {
+      return { success: false, error: 'Orang ini bukan ahli workspace ini' };
     }
 
     broadcastToUsers(workspaceId, [input.targetUserId], {

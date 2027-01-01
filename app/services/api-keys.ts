@@ -298,7 +298,7 @@ export const updateApiKey = async (
 };
 
 export const revokeApiKey = async (workspaceId: string, keyId: string): Promise<boolean> => {
-  await db.delete(mcpApiKeyWorkflows).where(eq(mcpApiKeyWorkflows.apiKeyId, keyId));
+  // The key's workflow limits go with it (on delete cascade).
   const [row] = await db
     .delete(mcpApiKeys)
     .where(and(eq(mcpApiKeys.id, keyId), eq(mcpApiKeys.workspaceId, workspaceId)))
