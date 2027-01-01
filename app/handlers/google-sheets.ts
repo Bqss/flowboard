@@ -18,6 +18,7 @@ import {
   type SheetsConnectionUpdate,
   type ColumnMapping
 } from '@/services/google-sheets';
+import { WorkflowError } from '@/services/workflow';
 // Cookie names for the Sheets OAuth flow
 const STATE_COOKIE = 'sheets_oauth_state';
 const RT_COOKIE = 'sheets_rt';
@@ -306,6 +307,25 @@ export async function create({
   }
 }
 
+/** Saves the changes, or answers 404 when the connection or its workflow is not in the workspace. */
+async function saveConnection(
+  workspaceId: string,
+  connectionId: string,
+  input: SheetsConnectionUpdate,
+  set: Ctx['set']
+) {
+  try {
+    const connection = await updateConnection(workspaceId, connectionId, input);
+    if (connection) return { connection };
+  } catch (err) {
+    if (!(err instanceof WorkflowError)) throw err;
+    set.status = 404;
+    return { error: err.message };
+  }
+  set.status = 404;
+  return { error: 'Connection not found' };
+}
+
 /** PATCH /api/workspaces/:workspaceId/integrations/google-sheets/:connectionId */
 export async function update({
   user,
@@ -318,12 +338,7 @@ export async function update({
   const denied = requireOwner({ user, workspace, membership, set });
   if (denied || !workspace) return denied ?? { error: 'Forbidden' };
 
-  const connection = await updateConnection(workspace.id, params.connectionId, body);
-  if (!connection) {
-    set.status = 404;
-    return { error: 'Connection not found' };
-  }
-  return { connection };
+  return saveConnection(workspace.id, params.connectionId, body, set);
 }
 
 /** PUT /api/workspaces/:workspaceId/integrations/google-sheets/:connectionId/configure */
@@ -338,19 +353,15 @@ export async function configure({
   const denied = requireOwner({ user, workspace, membership, set });
   if (denied || !workspace) return denied ?? { error: 'Forbidden' };
 
-  const connection = await updateConnection(workspace.id, params.connectionId, {
+  const input: SheetsConnectionUpdate = {
     workflowId: body.workflowId,
     spreadsheetId: body.spreadsheetId,
     spreadsheetName: body.spreadsheetName,
     sheetName: body.sheetName,
     columnMapping: body.columnMapping,
     headerRowCount: body.headerRowCount
-  });
-  if (!connection) {
-    set.status = 404;
-    return { error: 'Connection not found' };
-  }
-  return { connection };
+  };
+  return saveConnection(workspace.id, params.connectionId, input, set);
 }
 
 /** DELETE /api/workspaces/:workspaceId/integrations/google-sheets/:connectionId */

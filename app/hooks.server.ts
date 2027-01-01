@@ -1,5 +1,5 @@
-import { join, normalize } from 'node:path';
 import type { Handle } from '@sveltejs/kit';
+import { serveUpload } from '@core/uploads';
 import { getApi, reloadApi } from '@routes/api';
 import { startScheduler, stopScheduler } from '@services/scheduler';
 import { handleMcpHttp } from '@services/mcp/server';
@@ -23,15 +23,8 @@ startScheduler();
 export const handle: Handle = async ({ event, resolve }) => {
   const pathname = event.url.pathname;
 
-  const uploadPrefixes = ['/chat-uploads/', '/task-uploads/', '/avatars/'];
-  if (uploadPrefixes.some((prefix) => pathname.startsWith(prefix))) {
-    const safePath = normalize(pathname).replace(/^(\.\.[\/\\])+/, '');
-    const filePath = join(process.cwd(), 'static', safePath);
-    const file = Bun.file(filePath);
-    if (await file.exists()) {
-      return new Response(file);
-    }
-  }
+  const upload = await serveUpload(event.request.url);
+  if (upload) return upload;
 
   // In production `server.ts` answers these before SvelteKit.
   const mcpResponse = await handleMcpHttp(event.request, (request) => getApi().handle(request));

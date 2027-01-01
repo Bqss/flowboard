@@ -11,8 +11,8 @@
  * on the same Vite port. Both paths dispatch to the same `api` instance, so
  * behaviour is identical; only the transport wrapper differs.
  */
-import { join, normalize } from 'node:path';
 import { api } from '@routes/api';
+import { serveUpload } from '@core/uploads';
 import { env } from '@config/env';
 import { getUserByMobileAccessToken } from '@services/mobile-auth';
 import { getUserBySession } from '@services/auth';
@@ -42,17 +42,8 @@ const server = Bun.serve<{
   async fetch(request, srv) {
     const { pathname, searchParams } = new URL(request.url);
 
-    // Serve dynamically uploaded chat, task, task-description image, and avatar files.
-    const uploadPrefixes = ['/chat-uploads/', '/task-uploads/', '/task-description-images/', '/avatars/'];
-    if (uploadPrefixes.some((prefix) => pathname.startsWith(prefix))) {
-      const safePath = normalize(pathname).replace(/^(\.\.[\/\\])+/, '');
-      const filePath = join(process.cwd(), 'static', safePath);
-      const file = Bun.file(filePath);
-      if (await file.exists()) {
-        return new Response(file);
-      }
-      return new Response('Not Found', { status: 404 });
-    }
+    const upload = await serveUpload(request.url);
+    if (upload) return upload;
 
     // WebSocket upgrade for chat realtime
     if (pathname === '/api/chat/ws') {
