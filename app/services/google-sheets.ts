@@ -1,9 +1,9 @@
 import { eq, and } from 'drizzle-orm';
-import { db, googleSheetsConnections, workflows, type GoogleSheetsConnection } from '@db';
+import { db, googleSheetsConnections, type GoogleSheetsConnection } from '@db';
 import { env } from '@/config/env';
 import { encryptSecret, decryptSecret } from './integration-secrets';
 import { refreshGoogleSheetsToken } from './oauth';
-import { createCard, WorkflowError } from './workflow';
+import { createCard, getWorkflowInWorkspace, WorkflowError } from './workflow';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -281,6 +281,10 @@ export async function updateConnection(
   connectionId: string,
   input: SheetsConnectionUpdate
 ): Promise<PublicSheetsConnection | null> {
+  if (input.workflowId && !(await getWorkflowInWorkspace(workspaceId, input.workflowId))) {
+    throw new WorkflowError('Workflow not found.', 'not_found');
+  }
+
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.name !== undefined) updates.name = input.name;
   if (input.workflowId !== undefined) updates.workflowId = input.workflowId;
@@ -354,11 +358,7 @@ export async function syncConnection(connectionId: string): Promise<{ created: n
     const mapping = conn.columnMapping as ColumnMapping;
 
     // Fetch the workflow (needed for createCard)
-    const [workflow] = await db
-      .select()
-      .from(workflows)
-      .where(eq(workflows.id, conn.workflowId))
-      .limit(1);
+    const workflow = await getWorkflowInWorkspace(conn.workspaceId, conn.workflowId);
 
     if (!workflow) {
       throw new Error('Target workflow no longer exists');
