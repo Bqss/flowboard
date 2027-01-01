@@ -108,6 +108,12 @@ describe.skipIf(!databaseUrl)('workspace scope', () => {
     }
     expect(await inbox(ana)).toBe(0);
 
+    // Two owners of one workspace cannot pass on a task of another one either.
+    await sql`insert into workspace_members (workspace_id, user_id, role) values (${budi.workspaceId}, ${nino.id}, 'owner')`;
+    expect((await buzz(budi, { taskId: task.id, targetUserId: nino.id })).status).toBe(400);
+    expect((await buzz(budi, { taskId: own.id, targetUserId: nino.id })).status).toBe(200);
+    expect(await inbox(nino)).toBe(1);
+
     expect((await buzz(ana, { taskId: task.id, targetUserId: mira.id })).status).toBe(200);
     expect(await inbox(mira)).toBe(1);
     expect((await buzz(ana, { targetUserId: mira.id })).status).toBe(200);
